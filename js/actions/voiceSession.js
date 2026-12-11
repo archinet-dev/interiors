@@ -60,7 +60,7 @@ const editImageTool = {
 const decomposeLayersTool = {
   name: "decomposeLayers",
   description:
-    "Split the current room photo into 4 registered full-canvas RGBA PNG layers (inpainted architectural shell + isolated furniture, casegoods, and lighting/decor) and display them in the live layer stack.",
+    "Split the current room photo into 4 pixel-aligned full-canvas RGBA PNG layers (inpainted architectural shell + rugs/wall art + primary seating + foreground tables/lighting/decor) and display them in the live layer stack.",
   parameters: { type: Type.OBJECT, properties: {} },
 };
 

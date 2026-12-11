@@ -11,6 +11,7 @@
 // live-verified against v1beta before coding.
 
 import { GoogleGenAI } from "@google/genai";
+import { alignDecomposedLayers } from "./cad/layerAlign.js";
 
 // Verified-available model IDs (live-verified 2026-12-11 against v1beta/models + endpoint probes).
 // Kept as constants so a rename is a single edit here (constraint H5).
@@ -585,22 +586,25 @@ Keep finishes to 3-5 items and ffeSchedule to 4-8 major items visible in the roo
 
 // Decompose the current room into 4 full-canvas registered PNG layers in one Nano Banana 3 call:
 // Layer 0 = clean inpainted architectural shell (walls/floor/ceiling/windows), Layers 1-3 =
-// transparent RGBA foreground layers at exact original coordinates.
-export async function decomposeRoomLayers(blob, { thinkingLevel = "medium" } = {}) {
-  const { width, height } = await decodeDims(blob);
-  const aspectRatio = nearestSupportedRatio(width, height);
+// transparent RGBA foreground layers in physical back-to-front z-order at exact original coordinates.
+// Pass 16: omit `aspectRatio` so NB3 preserves the exact input aspect ratio natively (avoiding
+// aspect-snap drift), use `high` thinking for tight spatial registration, and run zero-dep optical
+// auto-registration (`alignDecomposedLayers`) to snap any drifted/enlarged foreground layer back.
+export async function decomposeRoomLayers(blob, { thinkingLevel = "high" } = {}) {
+  const effectiveThinking = thinkingLevel === "minimal" ? "medium" : "high";
   const labels = [
     "Architectural Shell (Inpainted Room)",
+    "Rugs, Wall Art & Shelving",
     "Primary Seating & Large Furniture",
-    "Tables, Rugs & Casegoods",
-    "Lighting, Plants & Decor",
+    "Tables, Lighting, Plants & Decor",
   ];
   const prompt =
-    "Decompose this interior room photograph into 4 separate full-canvas registered PNG layers, keeping every element at its EXACT original pixel coordinates and scale (do not re-center, enlarge, or crop any layer): " +
-    "(1) the clean, fully inpainted architectural shell (walls, floor, ceiling, windows, baseboards) with all movable furniture, rugs, lighting fixtures, and decor removed, " +
-    "(2) the primary seating and largest furniture pieces isolated at their exact original position and scale on a transparent background, " +
-    "(3) the tables, rugs, shelving, and secondary furniture isolated at their exact original position and scale on a transparent background, and " +
-    "(4) the lamps, plants, artwork, pillows, and decor accents isolated at their exact original position and scale on a transparent background.";
+    "Decompose this interior room photograph into 4 separate full-canvas registered layers in back-to-front z-order. " +
+    "CRITICAL ALIGNMENT RULE: every single layer MUST preserve the exact original canvas framing, aspect ratio, and empty transparent margins around every object so every element stays at its EXACT original pixel bounding box and scale — NEVER zoom in on, upscale, enlarge, crop, or re-center any individual piece of furniture: " +
+    "(1) Layer 0: the clean, fully inpainted empty architectural shell (walls, floor, ceiling, windows, doors, baseboards) with all movable furniture, rugs, wall art, lighting fixtures, and decor completely removed, " +
+    "(2) Layer 1: all floor rugs, carpets, curtains, wall-mounted artwork, mirrors, and wall shelving isolated at their exact original pixel position and scale on a transparent background, " +
+    "(3) Layer 2: the primary seating and large furniture pieces (sofas, sectionals, armchairs, beds, media consoles, credenzas) isolated at their exact original pixel position and scale on a transparent background (preserving all empty transparent space around them), and " +
+    "(4) Layer 3: all foreground coffee tables, side tables, floor/table lamps, potted plants, pillows, throws, books, and decor accents isolated at their exact original pixel position and scale on a transparent background.";
 
   const response = await ai.models.generateContent({
     model: MODELS.nano3,
@@ -614,20 +618,22 @@ export async function decomposeRoomLayers(blob, { thinkingLevel = "medium" } = {
       },
     ],
     config: {
-      thinkingConfig: { thinkingLevel },
-      // Per NB3 layer decomposition spec: omit background:'transparent' so Layer 0 remains opaque.
-      imageConfig: { aspectRatio, imageSize: "2K" },
+      thinkingConfig: { thinkingLevel: effectiveThinking },
+      // Omit background:'transparent' so Layer 0 stays opaque, and omit aspectRatio so NB3 matches
+      // the input image's exact pixel aspect ratio natively without forced aspect-snap drift.
+      imageConfig: { imageSize: "2K" },
     },
   });
 
   const media = await allMediaFromResponse(response);
   if (!media.length) throw new Error("Nano Banana 3 returned no decomposed layers.");
-  return media.map((m, i) => ({
+  const rawLayers = media.map((m, i) => ({
     index: i,
     label: labels[i] || `Layer ${i}`,
     blob: m.blob,
     visible: true,
   }));
+  return alignDecomposedLayers(blob, rawLayers);
 }
 
 // --- Pass 13: Promptable Dense Visual Perception (Metric Depth + Camera-Space 3D Normals) ---

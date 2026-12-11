@@ -156,3 +156,23 @@
 - [x] Create `js/logger.js` (structured client logger + global `error`/`unhandledrejection` hooks + `POST /api/client-log` reporter + `formatUserError`) and wire across `js/main.js`, `js/apiClient.js`, `js/actions/*`, `js/studio.js`, `js/components/*`, `js/pwa.js`, and `sw.js` (`smv-shell-v15`)
 - [x] Run unit tests (TDD Green), syntax checks, local Playwright E2E (including layering + client-log forwarding verification), and delegate QA subagent code review
 - [x] Update `docs/passes/PASS_15.md`, `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/decisions.md`, push to GitHub, deploy to Replit, and run live Playwright layering + client-log verification against `https://outlouddesign.replit.app/`
+
+---
+
+## Pass 16 — Pixel-Locked Layer Alignment & Optical Auto-Registration
+**Root Causes Verified Quantitatively in Browser (2026-12-11):**
+1. Forcing `aspectRatio: nearestSupportedRatio(w, h)` in `decomposeRoomLayers` caused non-standard aspect ratios (`1500×1050`, `1.43:1` → `3:2`) to shift Layer 0 by `-44px` and drift foreground layers up to `+162px` (`14.17%` mismatch), whereas omitting `aspectRatio` lets Nano Banana 3 preserve the exact input aspect ratio (`1.4286 → 1.4281`).
+2. Even on exact `4:3` photorealistic rooms, Nano Banana 3 occasionally enlarges/shifts an isolated single-object layer (e.g., Layer 1 sofa scaled ~1.35×, `14.67%` mismatch, crashing into adjacent lamp & plant).
+3. Physical z-order put rugs above seating (covering sofa legs).
+
+### Acceptance Criteria
+1. `decomposeRoomLayers` omits forced `aspectRatio` (preserving exact input ratio), uses `thinkingLevel: "high"` (unless minimal? actually always at least `"high"` for dense multi-layer spatial registration per NB3 docs), uses physically correct back-to-front z-order (`Shell → Rugs/Wall Art → Primary Seating → Coffee Tables/Lighting/Plants`), and explicitly anchors transparent margins.
+2. Zero-dep `js/cad/layerAlign.js` performs deterministic coarse-to-fine `(scale, dx, dy)` optical registration of returned foreground RGBA layers (and `(dx, dy)` check on Layer 0) against the ground-truth source photo, leaving already-aligned layers untouched and snapping drifted/enlarged layers back to ±1–2px accuracy.
+3. Re-running all 3 live browser calibration images (`calib-16x9.png`, `calib-odd-143.png`, `calib_photo_room.jpg`) on `https://outlouddesign.replit.app/` achieves tight pixel registration (`< 3%` mismatch on odd-ratio & photorealistic rooms, zero blown-up sofa overlap).
+
+### Tasks
+- [ ] Write failing unit tests in `tests/layerAlign.test.js` (TDD Red) for identity no-op, translation recovery, and scale+translation recovery (e.g., 1.35× enlarged foreground layer)
+- [ ] Create `js/cad/layerAlign.js` (pure pixel-buffer matcher + full-res Canvas warp) and integrate into `decomposeRoomLayers` in `js/apiClient.js`; update z-order labels, prompt, omit `aspectRatio`, use `high` thinking, and register in `sw.js` (`smv-shell-v18`)
+- [ ] Run unit tests (TDD Green), QA subagent review, push to GitHub, and publish to Replit
+- [ ] Re-run live Playwright browser alignment benchmarks across all 3 calibration rooms on `https://outlouddesign.replit.app/` and compare Before vs After metrics & visual diff heatmaps
+- [ ] Update `docs/passes/PASS_16.md`, `README.md`, `AGENTS.md`, `CLAUDE.md`, and `docs/decisions.md`

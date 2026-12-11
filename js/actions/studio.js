@@ -339,11 +339,14 @@ export async function runLayerDecomposition({ source = "ui" } = {}) {
   try {
     const layers = await decomposeRoomLayers(activeImage, { thinkingLevel });
     if (jobGen !== studioJobGen || getState().activeImage !== activeImage) return false;
+    const alignedCount = layers.filter((l) => l.alignment?.applied).length;
     setState({
       studioLayers: layers,
       canvasViewMode: "layers",
       comparing: false,
-      studioStatus: `Split into ${layers.length} full-canvas RGBA layers — toggle, solo, inspect in 3D stack, or export.`,
+      studioStatus: alignedCount
+        ? `Split into ${layers.length} pixel-aligned RGBA layers (auto-registered ${alignedCount} drifted layer${alignedCount > 1 ? "s" : ""}) — toggle, solo, inspect in 3D stack, or export.`
+        : `Split into ${layers.length} full-canvas RGBA layers — toggle, solo, inspect in 3D stack, or export.`,
     });
     trackEvent("studio_layers_decomposed", { layer_count: layers.length });
     return true;
