@@ -20,6 +20,7 @@
 
 import { join, normalize, sep } from "node:path"; // supported under Bun's Node-compat layer
 import {
+  isAllowedOrigin,
   MediaStore,
   optimizeGeminiResponse,
   parseRangeHeader,
@@ -134,7 +135,11 @@ const server = Bun.serve({
       }
       const origin = req.headers.get("origin");
       const fetchSite = req.headers.get("sec-fetch-site");
-      if ((origin && origin !== url.origin) || (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none")) {
+      const fwdProto = req.headers.get("x-forwarded-proto") || "";
+      if (
+        !isAllowedOrigin(origin, url, fwdProto) ||
+        (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none")
+      ) {
         return new Response("Forbidden", { status: 403, headers: { "x-request-id": reqId } });
       }
       const ip = clientIp(req, srv);

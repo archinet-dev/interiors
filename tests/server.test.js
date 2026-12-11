@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  isAllowedOrigin,
   MediaStore,
   optimizeGeminiResponse,
   parseRangeHeader,
@@ -138,6 +139,12 @@ describe("Pass 15: End-to-end error logging, sanitization, rate limiting & forma
     expect(sanitizeClientLog(["not", "an", "object"])).toBeNull();
     expect(sanitizeMediaMime("text/html")).toBe("application/octet-stream");
     expect(sanitizeMediaMime("image/png; charset=binary")).toBe("image/png");
+
+    // Reverse-proxy TLS termination (Replit Autoscale): browser Origin is https, internal Bun URL is http.
+    const internalUrl = new URL("http://outlouddesign.replit.app/api/client-log");
+    expect(isAllowedOrigin("https://outlouddesign.replit.app", internalUrl, "https")).toBe(true);
+    expect(isAllowedOrigin("https://outlouddesign.replit.app", internalUrl, "")).toBe(true);
+    expect(isAllowedOrigin("https://evil.example.com", internalUrl, "https")).toBe(false);
   });
 
   test("redactSecrets removes Google API keys from upstream error strings", () => {

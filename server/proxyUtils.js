@@ -226,6 +226,24 @@ export function sanitizeClientLog(body) {
   return { level, context, message, sessionId, requestId, status, stack, meta };
 }
 
+// Verify Origin header matches this server's host (accounting for reverse-proxy TLS termination
+// where browsers send `https://host` while the internal Bun listener sees `http://host`).
+export function isAllowedOrigin(originHeader, reqUrl, forwardedProto = "") {
+  if (!originHeader) return true;
+  let orig;
+  try {
+    orig = new URL(originHeader);
+  } catch {
+    return false;
+  }
+  if (orig.host.toLowerCase() !== reqUrl.host.toLowerCase()) return false;
+  const expectedProto = forwardedProto
+    ? `${forwardedProto.split(",")[0].trim().toLowerCase()}:`
+    : reqUrl.protocol.toLowerCase();
+  // Allow exact protocol match, or https Origin when internal proxy omitted x-forwarded-proto.
+  return orig.protocol === expectedProto || (orig.protocol === "https:" && reqUrl.protocol === "http:");
+}
+
 // Per-IP sliding-window rate limiter with bounded key capacity.
 export class SlidingRateLimiter {
   constructor({ maxRequests = 30, windowMs = 60_000, maxKeys = 500, now = () => Date.now() } = {}) {

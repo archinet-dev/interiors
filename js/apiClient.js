@@ -374,7 +374,7 @@ export async function renderForExport(blob, { aspectRatio, imageSize, expand, mo
 }
 
 const MEDIA_SENTINEL_PREFIX = "__SMV_MEDIA__:";
-const MEDIA_CHUNK_BYTES = 16 * 1024 * 1024; // 16 MB Range slices stay safely below 32 MiB proxy caps
+const MEDIA_CHUNK_BYTES = 8 * 1024 * 1024; // 8 MB Range slices stay safely below cloud proxy caps
 
 // Download an offloaded binary asset from /api/media/:id in 16 MB Range slices (1 round-trip for
 // files <= 16 MB; seamless chunked download for giant 8K PNGs) without base64 on the main thread.
