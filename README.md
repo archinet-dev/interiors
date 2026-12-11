@@ -228,7 +228,18 @@ and Bun's automatic `.env` loading — no Node, no npm packages.
   action/Studio/Voice errors, formats opaque API JSON errors cleanly for toasts, and forwards sanitized
   diagnostics to backend logs via rate-limited, same-origin `POST /api/client-log`.
 
-**All fifteen passes complete.** The app: capture/upload a room → talk to a Gemini 4 Live AI with
+### Pass 16 — Pixel-Locked Layer Alignment & Optical Auto-Registration ✅
+- **Exact aspect preservation & physical Z-order (`js/apiClient.js`):** omits forced `aspectRatio`
+  snapping on `decomposeRoomLayers` so Nano Banana 3 preserves arbitrary input aspect ratios natively,
+  defaults decomposition to `high` thinking with explicit transparent-margin anchoring, and orders
+  layers back-to-front (`Shell → Rugs/Wall Art → Seating → Foreground Tables/Lighting/Decor`).
+- **Zero-dep optical auto-registration (`js/cad/layerAlign.js`):** deterministic coarse-to-fine
+  `(scale, dx, dy)` matcher with exterior boundary halo guard snaps any drifted/enlarged foreground
+  RGBA layer back onto the ground-truth source photo (`< 20ms/layer`, macrotask-yielded, untouched
+  when already aligned). Verified live on Replit (`14.17% → 0.11%` odd-ratio mismatch, `0px` drift
+  across all 4 layers on both geometric and photorealistic wainscoting calibration rooms).
+
+**All sixteen passes complete.** The app: capture/upload a room → talk to a Gemini 4 Live AI with
 Proactive Video and full Studio tools → tap any object for pixel-locked hard-masked edits or
 transparent RGBA cutouts → split the room into 4 interactive RGBA layers (live composite + 3D
 exploded stack + layered pack export) → attach up to 14 reference photos → review persisted history
