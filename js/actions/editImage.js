@@ -15,6 +15,7 @@ import { editImage as apiEditImage, MODELS, resolveEditModel } from "../apiClien
 import { recordEdit } from "./history.js";
 import { clearSelection } from "./select.js";
 import { trackEvent } from "../analytics.js";
+import { logError, logWarn, formatUserError } from "../logger.js";
 
 // Run an edit against the current activeImage with the given prompt.
 // Guards against concurrent edits and a missing image. Returns true on success, false otherwise
@@ -67,7 +68,7 @@ export async function runEdit(prompt, { source = "ui" } = {}) {
           setState({ draftPreview: image });
         }
       })
-      .catch((err) => console.warn("[editImage] draft render failed (non-fatal):", err?.message ?? err));
+      .catch((err) => logWarn("editImage.draft", err?.message ?? err));
   }
 
   try {
@@ -96,8 +97,8 @@ export async function runEdit(prompt, { source = "ui" } = {}) {
     if (target) clearSelection();
     return true;
   } catch (err) {
-    console.error("[editImage] edit failed:", err);
-    setState({ editingInFlight: false, draftPreview: null, agentActivity: null, error: err.message || String(err) });
+    logError("editImage.run", err, { model, thinkingLevel, targeted: Boolean(target), source });
+    setState({ editingInFlight: false, draftPreview: null, agentActivity: null, error: formatUserError(err) });
     return false;
   } finally {
     editSettled = true;

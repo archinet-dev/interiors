@@ -131,3 +131,28 @@
 - [x] Wire live desktop layer prompt, docked inspector, on-canvas layer composite + 3D exploded view, and agent choreography HUD in `js/main.js`, `js/studio.js`, `js/components/voice-indicator.js`, and `sw.js` (`smv-shell-v14`)
 - [x] Run unit tests, mobile + desktop Playwright E2E + visual screenshots (`390×844` and `1440×900`), Impeccable detect scan, and QA subagent review
 - [x] Update `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/passes/PASS_14.md`, push to GitHub, and publish to Replit
+
+---
+
+## Pass 15 — Layering 500 Root-Cause Fix (Media Offload + Signature Stripping) & End-to-End Error Logging
+**Root Cause Verified (2026-12-11):**
+- Live deployment logs + local probe proved `gemini-nano-banana-3` attaches massive `thoughtSignature` fields (~15–21 MB per layer) alongside 4×2K PNGs, producing **89–110 MB** JSON responses (`200` on Bun, rejected with empty `500 text/html` by Replit Autoscale / Cloud Run's 32 MiB HTTP response cap).
+- Additionally, large single images (e.g. 8K direct upscales) can exceed 32 MiB when base64-encoded inside JSON.
+
+### Acceptance Criteria
+1. **Layering succeeds reliably on Replit (`https://outlouddesign.replit.app`):**
+   - Server strips unused `thoughtSignature` & `thought: true` inline image blobs when `x-smv-optimize: 1` is sent, cutting ~60–84 MB of dead JSON weight on every 4-layer call (and >55% on regular edits).
+   - Server offloads large inline image payloads (`> 2 MB` each or total response `> 6 MB`) into an ephemeral bounded binary store served at `/api/media/:id` with HTTP `Range` support (`206 Partial Content`), shrinking the `/api/genai/*` JSON response from ~110 MB to ~2 KB and enabling chunked downloads even for 8K PNGs.
+   - `js/apiClient.js` transparently resolves `__SMV_MEDIA__:<id>` sentinel parts in parallel (using `Range` chunks when `> 16 MB`) and skips `part.thought` images.
+   - Live Playwright test on `https://outlouddesign.replit.app/` (including reloaded/restored saved image) completes 4-layer decomposition with `0` console errors and `200` responses.
+2. **Robust End-to-End Error Logging & Hardened Error Handling:**
+   - Structured server logs with correlation `reqId` (`x-request-id`), model/path, request/response byte counts, stripped/offloaded stats, duration, and sanitized upstream error bodies on status `>= 400` or upstream fetch failures (returning clean JSON `502` instead of opaque `500`).
+   - New `POST /api/client-log` endpoint (16 KB size cap, rate-limited, sanitized) + `js/logger.js` module capturing `window.error`, `unhandledrejection`, and caught app/API/voice/studio/IDB errors and forwarding them cleanly to backend logs via `fetch(..., { keepalive: true })` / `sendBeacon`.
+   - Human-readable `formatUserError()` parsing opaque `@google/genai` `ApiError` JSON blobs into clear messages.
+
+### Tasks
+- [x] Write failing unit tests in `tests/server.test.js` (TDD Red) for signature stripping, media offload + Range serving, client-log sanitization/limits, and `formatUserError`
+- [x] Create `server/proxyUtils.js` (pure helpers for signature stripping, bounded TTL media offload store + HTTP Range slicer, structured request/error logging, and client-log validation/rate-limiter) and integrate into `server/index.js`
+- [x] Create `js/logger.js` (structured client logger + global `error`/`unhandledrejection` hooks + `POST /api/client-log` reporter + `formatUserError`) and wire across `js/main.js`, `js/apiClient.js`, `js/actions/*`, `js/studio.js`, `js/components/*`, `js/pwa.js`, and `sw.js` (`smv-shell-v15`)
+- [x] Run unit tests (TDD Green), syntax checks, local Playwright E2E (including layering + client-log forwarding verification), and delegate QA subagent code review
+- [x] Update `docs/passes/PASS_15.md`, `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/decisions.md`, push to GitHub, deploy to Replit, and run live Playwright layering + client-log verification against `https://outlouddesign.replit.app/`

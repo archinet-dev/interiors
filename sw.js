@@ -7,7 +7,7 @@
 //    cache-first with runtime caching, so after one online visit the app loads offline too.
 //  - Network is still required for inference (edits/voice) — only the navigation shell works offline.
 
-const CACHE = "smv-shell-v14"; // bump to invalidate older shell caches when files/CDN change
+const CACHE = "smv-shell-v15"; // bump to invalidate older shell caches when files/CDN change
 
 const SHELL = [
   "/",
@@ -15,6 +15,7 @@ const SHELL = [
   "/styles.css",
   "/manifest.webmanifest",
   "/js/state.js",
+  "/js/logger.js",
   "/js/main.js",
   "/js/analytics.js",
   "/js/apiClient.js",

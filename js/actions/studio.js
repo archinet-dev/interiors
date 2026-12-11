@@ -21,6 +21,7 @@ import {
   generateBlenderScript,
 } from "../cad/perception3d.js";
 import { trackEvent } from "../analytics.js";
+import { logError, formatUserError } from "../logger.js";
 
 function triggerDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -110,8 +111,8 @@ export async function runArchitecturalDrawing(kind = "floor-plan", { source = "u
     return true;
   } catch (err) {
     if (jobGen !== studioJobGen) return false;
-    console.error("[studio] drawing failed:", err);
-    setState({ error: `Drawing generation failed: ${err?.message ?? err}`, studioStatus: "" });
+    logError("studio.drawing", err, { kind });
+    setState({ error: `Drawing generation failed: ${formatUserError(err)}`, studioStatus: "" });
     return false;
   } finally {
     if (jobGen === studioJobGen) setState({ studioBusy: false, agentActivity: null });
@@ -348,8 +349,8 @@ export async function runLayerDecomposition({ source = "ui" } = {}) {
     return true;
   } catch (err) {
     if (jobGen !== studioJobGen) return false;
-    console.error("[studio] layer decomposition failed:", err);
-    setState({ error: `Layer split failed: ${err?.message ?? err}`, studioStatus: "" });
+    logError("studio.layers", err, { source });
+    setState({ error: `Layer split failed: ${formatUserError(err)}`, studioStatus: "" });
     return false;
   } finally {
     if (jobGen === studioJobGen) setState({ studioBusy: false, agentActivity: null });
@@ -424,8 +425,9 @@ export async function downloadCompositedLayers() {
     setState({ error: "Enable at least one layer to export a composite." });
     return;
   }
-  const bitmaps = await Promise.all(visible.map((l) => createImageBitmap(l.blob)));
+  let bitmaps = [];
   try {
+    bitmaps = await Promise.all(visible.map((l) => createImageBitmap(l.blob)));
     const w = bitmaps[0].width;
     const h = bitmaps[0].height;
     const canvas = document.createElement("canvas");
@@ -435,6 +437,9 @@ export async function downloadCompositedLayers() {
     for (const bmp of bitmaps) ctx.drawImage(bmp, 0, 0, w, h);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (blob) triggerDownload(blob, `room-layers-composite-${Date.now()}.png`);
+  } catch (err) {
+    logError("studio.compositeDownload", err);
+    setState({ error: `Composite export failed: ${formatUserError(err)}` });
   } finally {
     for (const bmp of bitmaps) bmp.close();
   }
@@ -479,8 +484,8 @@ export async function run3dPerception(glassMode = "first-surface", { source = "u
     return true;
   } catch (err) {
     if (jobGen !== studioJobGen) return false;
-    console.error("[studio] 3D perception failed:", err);
-    setState({ error: `3D perception failed: ${err?.message ?? err}`, studioStatus: "" });
+    logError("studio.3d", err, { glassMode });
+    setState({ error: `3D perception failed: ${formatUserError(err)}`, studioStatus: "" });
     return false;
   } finally {
     if (jobGen === studioJobGen) setState({ studioBusy: false, agentActivity: null });
@@ -600,8 +605,8 @@ export async function export3dAsset(format) {
     trackEvent("studio_3d_exported", { format });
     return true;
   } catch (err) {
-    console.error("[studio] 3D export failed:", err);
-    setState({ error: `3D export failed: ${err?.message ?? err}` });
+    logError("studio.export3d", err, { format });
+    setState({ error: `3D export failed: ${formatUserError(err)}` });
     return false;
   }
 }

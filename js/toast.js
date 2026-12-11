@@ -17,7 +17,7 @@ function show(message) {
   messageEl.textContent = message; // textContent only (H3)
   try { toast.showPopover(); } catch {}
   clearTimeout(hideTimer);
-  hideTimer = setTimeout(dismiss, 6000);
+  hideTimer = setTimeout(dismiss, 9000);
 }
 
 function dismiss() {

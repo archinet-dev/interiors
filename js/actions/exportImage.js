@@ -11,6 +11,7 @@ import { getState, setState } from "../state.js";
 import { MODELS, SUPPORTED_RATIOS, renderForExport, resolveEditModel } from "../apiClient.js";
 import { recordEdit } from "./history.js";
 import { trackEvent } from "../analytics.js";
+import { logError, logWarn, formatUserError } from "../logger.js";
 
 function extFor(blob) {
   const t = blob?.type || "image/jpeg";
@@ -46,7 +47,7 @@ async function deliverShare(blob) {
       return "shared";
     } catch (err) {
       if (err?.name === "AbortError") return "cancelled"; // user cancelled — not an error, but nothing was delivered
-      console.warn("[exportImage] share failed, falling back to download:", err);
+      logWarn("exportImage.share", err);
     }
   }
   deliverDownload(blob); // platform can't share files → download instead
@@ -178,8 +179,8 @@ export async function exportImage({ ratio = "original", size = "standard", share
     });
     return true;
   } catch (err) {
-    console.error("[exportImage] export render failed:", err);
-    setState({ error: `Export failed: ${err?.message ?? err}` });
+    logError("exportImage.render", err, { ratio, size, share });
+    setState({ error: `Export failed: ${formatUserError(err)}` });
     return false;
   } finally {
     setState({ exportBusy: false });

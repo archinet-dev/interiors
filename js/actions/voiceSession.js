@@ -14,6 +14,7 @@ import { selectByQuery, cutoutSelection } from "./select.js";
 import { runArchitecturalDrawing, runLayerDecomposition, run3dPerception } from "./studio.js";
 import { startMicCapture, PcmPlayer } from "../audio/audioIO.js";
 import { trackEvent } from "../analytics.js";
+import { logError, logWarn } from "../logger.js";
 
 // Live model. Upgraded in Pass 11 from legacy gemini-3.1-flash-live-preview to Gemini 4 Live
 // (`gemini-4-live`), which delivers 3x faster Time to First Audio, Proactive Video during walk-around
@@ -164,7 +165,7 @@ export async function startVoiceSession() {
         // Socket-level error or close → full teardown (mic, player, session) so we never leave a
         // half-dead session running. Surface a friendly message on error.
         onerror: (e) => {
-          console.error("[voice] ws error:", e);
+          logError("voice.ws", e instanceof Error ? e : new Error(e?.message || "Voice WebSocket error"));
           setState({ error: "Voice connection error." });
           stopVoiceSession();
         },
@@ -215,7 +216,8 @@ export async function startVoiceSession() {
   } catch (err) {
     // Expected user conditions (denied/no mic) are warnings; anything else is a real error.
     const expected = ["NotAllowedError", "SecurityError", "NotFoundError"].includes(err?.name);
-    (expected ? console.warn : console.error)("[voice] could not start:", err?.name || err);
+    if (expected) logWarn("voice.start", err?.name || err);
+    else logError("voice.start", err);
     setState({ error: friendlyMicError(err), voiceStatus: "idle", voiceActive: false });
     await stopVoiceSession();
   }
@@ -335,26 +337,30 @@ export async function startRoomScan() {
     const deadline = Date.now() + SCAN_MAX_MS;
     scanFramesSent = 0;
     mine.timer = setInterval(async () => {
-      if (scan !== mine) return; // stopped — a stale tick must not touch anything
-      if (!session || session !== target) return stopRoomScan("session");
-      if (Date.now() > deadline) return stopRoomScan("time");
-      const w = mine.video.videoWidth;
-      const h = mine.video.videoHeight;
-      if (!w || !h) return; // camera warming up
-      const scale = Math.min(1, 768 / Math.max(w, h)); // frames are context, not art — keep them light
-      mine.canvas.width = Math.round(w * scale);
-      mine.canvas.height = Math.round(h * scale);
-      mine.canvas.getContext("2d").drawImage(mine.video, 0, 0, mine.canvas.width, mine.canvas.height);
-      const blob = await new Promise((resolve) => mine.canvas.toBlob(resolve, "image/jpeg", 0.7));
-      // Encoding is async — the scan may have been stopped mid-tick; never send after stop.
-      if (!blob || scan !== mine || session !== target) return;
-      const data = await blobToBase64(blob);
-      if (scan !== mine || session !== target) return;
-      // The dedicated `video` realtime field — the SDK's `media` maps to legacy mediaChunks,
-      // which the native-audio model ignores (verified empirically: frames sent that way were
-      // invisible to the agent; via `video` it describes them).
-      target.sendRealtimeInput({ video: { data, mimeType: "image/jpeg" } });
-      scanFramesSent++;
+      try {
+        if (scan !== mine) return; // stopped — a stale tick must not touch anything
+        if (!session || session !== target) return stopRoomScan("session");
+        if (Date.now() > deadline) return stopRoomScan("time");
+        const w = mine.video.videoWidth;
+        const h = mine.video.videoHeight;
+        if (!w || !h) return; // camera warming up
+        const scale = Math.min(1, 768 / Math.max(w, h)); // frames are context, not art — keep them light
+        mine.canvas.width = Math.round(w * scale);
+        mine.canvas.height = Math.round(h * scale);
+        mine.canvas.getContext("2d").drawImage(mine.video, 0, 0, mine.canvas.width, mine.canvas.height);
+        const blob = await new Promise((resolve) => mine.canvas.toBlob(resolve, "image/jpeg", 0.7));
+        // Encoding is async — the scan may have been stopped mid-tick; never send after stop.
+        if (!blob || scan !== mine || session !== target) return;
+        const data = await blobToBase64(blob);
+        if (scan !== mine || session !== target) return;
+        // The dedicated `video` realtime field — the SDK's `media` maps to legacy mediaChunks,
+        // which the native-audio model ignores (verified empirically: frames sent that way were
+        // invisible to the agent; via `video` it describes them).
+        target.sendRealtimeInput({ video: { data, mimeType: "image/jpeg" } });
+        scanFramesSent++;
+      } catch (err) {
+        logWarn("voice.scanTick", err);
+      }
     }, SCAN_FRAME_MS);
 
     setState({ scanActive: true, error: null });
@@ -367,7 +373,8 @@ export async function startRoomScan() {
     if (scan === mine) scan = null;
     setState({ scanActive: false });
     const expected = ["NotAllowedError", "SecurityError", "NotFoundError"].includes(err?.name);
-    (expected ? console.warn : console.error)("[voice] scan could not start:", err?.name || err);
+    if (expected) logWarn("voice.scan", err?.name || err);
+    else logError("voice.scan", err);
     setState({ error: friendlyCameraError(err) });
     return false;
   }
@@ -611,6 +618,8 @@ async function drainToolCalls() {
         }
       }
     }
+  } catch (err) {
+    logError("voice.toolDrain", err);
   } finally {
     if (!isStale()) {
       handlingTool = false;

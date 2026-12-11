@@ -11,6 +11,7 @@
 import { getState, setState } from "../state.js";
 import { saveSession, clearSession } from "../db/idb.js";
 import { clearSelection } from "./select.js";
+import { logWarn } from "../logger.js";
 
 let nextId = 1;
 const newId = () => `e${nextId++}`;
@@ -19,7 +20,7 @@ const newId = () => `e${nextId++}`;
 // Reference items (Pass 6) are part of the session so a refresh restores the tray too.
 function persist() {
   const { history, historyIndex, referenceImages } = getState();
-  saveSession({ history, historyIndex, referenceImages }).catch((err) => console.warn("[history] persist failed:", err));
+  saveSession({ history, historyIndex, referenceImages }).catch((err) => logWarn("history.persist", err));
 }
 
 // Exported for actions/references.js, which mutates a session slice of its own.
@@ -76,7 +77,7 @@ export function jumpTo(index) {
 // Wipe history + the persisted session (called on "New photo").
 export function clearHistory() {
   setState({ history: [], historyIndex: -1 });
-  clearSession().catch((err) => console.warn("[history] clear failed:", err));
+  clearSession().catch((err) => logWarn("history.clear", err));
 }
 
 // Restore a persisted session on load. Returns true if one was restored.

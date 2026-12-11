@@ -35,7 +35,11 @@ const PROXY_BASE = `${location.origin}/api/genai`;
 // each constructing their own — apiClient.js stays the one @google/genai chokepoint (H1).
 export const ai = new GoogleGenAI({
   apiKey: "managed-by-proxy",
-  httpOptions: { baseUrl: PROXY_BASE, apiVersion: "v1beta" },
+  httpOptions: {
+    baseUrl: PROXY_BASE,
+    apiVersion: "v1beta",
+    headers: { "x-smv-optimize": "1" },
+  },
 });
 
 // Build an EXIF-aligned base PNG + binary white-on-black PNG mask for Nano Banana 3 hard-mask
@@ -171,7 +175,7 @@ If this change involves furniture, decor, paint, or materials, search the web (i
 
   const response = await ai.models.generateContent(request);
   return {
-    image: firstImageFromResponse(response),
+    image: await firstImageFromResponse(response),
     grounding: grounded ? extractGrounding(response) : null,
     hardMasked: Boolean(maskPair),
   };
@@ -200,7 +204,7 @@ export async function extractObjectCutout(blob, target, { thinkingLevel = "mediu
       imageConfig: { background: "transparent", imageSize },
     },
   });
-  return firstImageFromResponse(response);
+  return await firstImageFromResponse(response);
 }
 
 // Pull the display-worthy grounding facts out of a response: real-source links, the queries the
@@ -340,7 +344,7 @@ export async function upscaleImage(blob, imageSize = "2K") {
       imageConfig: { task: "UPSCALE", imageSize },
     },
   });
-  return firstImageFromResponse(response);
+  return await firstImageFromResponse(response);
 }
 
 // Render the image for export (Pass 7/11):
@@ -365,22 +369,85 @@ export async function renderForExport(blob, { aspectRatio, imageSize, expand, mo
     ],
     config: { imageConfig: expandSize ? { aspectRatio, imageSize: expandSize } : { aspectRatio } },
   });
-  const expanded = firstImageFromResponse(response);
+  const expanded = await firstImageFromResponse(response);
   return imageSize === "8K" ? upscaleImage(expanded, "8K") : expanded;
 }
 
-// Defensive parse (Risk R2): scan ALL candidates, and all parts within each, for the first
-// inline image; tolerate snake_case.
-export function firstImageFromResponse(response) {
+const MEDIA_SENTINEL_PREFIX = "__SMV_MEDIA__:";
+const MEDIA_CHUNK_BYTES = 16 * 1024 * 1024; // 16 MB Range slices stay safely below 32 MiB proxy caps
+
+// Download an offloaded binary asset from /api/media/:id in 16 MB Range slices (1 round-trip for
+// files <= 16 MB; seamless chunked download for giant 8K PNGs) without base64 on the main thread.
+async function fetchOffloadedMedia(id, mimeType) {
+  const url = `${location.origin}/api/media/${encodeURIComponent(id)}`;
+  const chunks = [];
+  let offset = 0;
+  let total = Infinity;
+  let finalMime = mimeType;
+
+  let sawFullResponse = false;
+  while (offset < total) {
+    const end = Math.min(offset + MEDIA_CHUNK_BYTES - 1, Number.isFinite(total) ? total - 1 : offset + MEDIA_CHUNK_BYTES - 1);
+    const res = await fetch(url, {
+      headers: { Range: `bytes=${offset}-${end}` },
+      credentials: "same-origin",
+    });
+    if (!res.ok && res.status !== 206) {
+      throw new Error(`Failed to fetch media asset (HTTP ${res.status}).`);
+    }
+    const ct = res.headers.get("content-type");
+    if (ct && !ct.includes("octet-stream")) finalMime = ct;
+    const chunk = await res.arrayBuffer();
+
+    if (res.status === 200) {
+      chunks.push(chunk);
+      sawFullResponse = true;
+      break;
+    }
+    const cr = res.headers.get("content-range");
+    const m = /^bytes\s+(\d+)-(\d+)\/(\d+)$/i.exec(cr || "");
+    if (!m) throw new Error("Malformed Content-Range header while downloading media asset.");
+    const rangeStart = Number(m[1]);
+    const rangeEnd = Number(m[2]);
+    total = Number(m[3]);
+    const nextOffset = rangeEnd + 1;
+    if (rangeStart !== offset || nextOffset <= offset || chunk.byteLength === 0) {
+      throw new Error("Truncated or non-contiguous media range response.");
+    }
+    chunks.push(chunk);
+    offset = nextOffset;
+  }
+  if (!sawFullResponse && (!Number.isFinite(total) || offset < total)) {
+    throw new Error("Incomplete media download.");
+  }
+
+  return new Blob(chunks, { type: finalMime || "image/png" });
+}
+
+async function resolveInlineMedia(inline, fallbackMime = "image/png") {
+  const mimeType = inline.mimeType || inline.mime_type || fallbackMime;
+  if (typeof inline.data === "string" && inline.data.startsWith(MEDIA_SENTINEL_PREFIX)) {
+    const id = inline.data.slice(MEDIA_SENTINEL_PREFIX.length);
+    const blob = await fetchOffloadedMedia(id, mimeType);
+    return { blob, mimeType: blob.type || mimeType };
+  }
+  const bytes = base64ToBytes(inline.data);
+  return { blob: new Blob([bytes], { type: mimeType }), mimeType, bytes };
+}
+
+// Defensive parse (Risk R2): scan ALL candidates, and all non-thought parts within each, for the
+// first inline image; tolerate snake_case and transparent server-offloaded binary media.
+export async function firstImageFromResponse(response) {
   const candidates = response?.candidates ?? [];
   let firstText;
   for (const candidate of candidates) {
     const parts = candidate?.content?.parts ?? [];
     for (const part of parts) {
+      if (part.thought) continue;
       const inline = part.inlineData || part.inline_data;
       if (inline?.data) {
-        const bytes = base64ToBytes(inline.data);
-        return new Blob([bytes], { type: inline.mimeType || inline.mime_type || "image/jpeg" });
+        const { blob } = await resolveInlineMedia(inline, "image/jpeg");
+        return blob;
       }
       if (firstText === undefined && part.text) firstText = part.text;
     }
@@ -390,20 +457,18 @@ export function firstImageFromResponse(response) {
   );
 }
 
-// Extract ALL inline image/SVG parts (used by SVG layering and multi-layer decomposition).
-export function allMediaFromResponse(response) {
-  const out = [];
+// Extract ALL non-thought inline image/SVG parts (used by SVG layering and multi-layer decomposition),
+// resolving any server-offloaded binary blobs in parallel.
+export async function allMediaFromResponse(response) {
+  const inlineParts = [];
   for (const candidate of response?.candidates ?? []) {
     for (const part of candidate?.content?.parts ?? []) {
+      if (part.thought) continue;
       const inline = part.inlineData || part.inline_data;
-      if (inline?.data) {
-        const mimeType = inline.mimeType || inline.mime_type || "image/png";
-        const bytes = base64ToBytes(inline.data);
-        out.push({ blob: new Blob([bytes], { type: mimeType }), mimeType, bytes });
-      }
+      if (inline?.data) inlineParts.push(inline);
     }
   }
-  return out;
+  return Promise.all(inlineParts.map((inline) => resolveInlineMedia(inline, "image/png")));
 }
 
 // --- Pass 12: Architectural Drawings (Layered SVG) + Scene Layer Decomposition ---
@@ -454,13 +519,17 @@ export async function generateLayeredDrawing(blob, kind = "floor-plan", { thinki
     },
   });
 
-  const media = allMediaFromResponse(response);
+  const media = await allMediaFromResponse(response);
   const svgPart = media.find((m) => m.mimeType.includes("svg"));
   const pngPart = media.find((m) => m.mimeType.includes("png") || m.mimeType.includes("jpeg"));
   if (!svgPart && !pngPart) {
     throw new Error("Nano Banana 3 returned no drawing output. Try again with a clearer room photo.");
   }
-  const svgText = svgPart ? new TextDecoder().decode(svgPart.bytes) : "";
+  const svgText = svgPart
+    ? svgPart.bytes
+      ? new TextDecoder().decode(svgPart.bytes)
+      : await svgPart.blob.text()
+    : "";
   return {
     kind,
     label: spec.label,
@@ -551,7 +620,7 @@ export async function decomposeRoomLayers(blob, { thinkingLevel = "medium" } = {
     },
   });
 
-  const media = allMediaFromResponse(response);
+  const media = await allMediaFromResponse(response);
   if (!media.length) throw new Error("Nano Banana 3 returned no decomposed layers.");
   return media.map((m, i) => ({
     index: i,
@@ -619,7 +688,7 @@ export async function generatePerceptionMap(
       imageConfig: { aspectRatio, imageSize },
     },
   });
-  return firstImageFromResponse(response);
+  return await firstImageFromResponse(response);
 }
 
 // --- helpers ---

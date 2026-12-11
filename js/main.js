@@ -20,6 +20,7 @@ import "./toast.js";
 import "./pwa.js";
 
 import { getState, setState, subscribe } from "./state.js";
+import { installGlobalErrorHandlers, logError, logWarn } from "./logger.js";
 import { runEdit } from "./actions/editImage.js";
 import { setPhoto } from "./actions/setPhoto.js";
 import { stopVoiceSession } from "./actions/voiceSession.js";
@@ -280,7 +281,7 @@ function render(state) {
       lastHeroLayerVis = visKey;
       lastHeroViewMode = viewMode;
       if (viewMode === "layers") {
-        redrawHeroLayerComposite(state.studioLayers).catch((e) => console.warn("[main] hero composite:", e));
+        redrawHeroLayerComposite(state.studioLayers).catch((e) => logError("main.heroComposite", e));
       } else {
         syncExplodedStack(state.studioLayers);
       }
@@ -487,11 +488,12 @@ addEventListener("keydown", (e) => {
   else undo();
 });
 
+installGlobalErrorHandlers(getState);
 subscribe(render);
 
 loadSession()
   .then((session) => {
     if (applyRestoredSession(session)) console.log("[main] restored session:", session.history.length, "entries");
   })
-  .catch((err) => console.warn("[main] could not restore session:", err))
+  .catch((err) => logWarn("main.restoreSession", err))
   .finally(() => render(getState()));

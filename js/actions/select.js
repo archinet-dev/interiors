@@ -10,6 +10,7 @@ import { getState, setState } from "../state.js";
 import { locateObject, extractObjectCutout } from "../apiClient.js";
 import { addReference } from "./references.js";
 import { trackEvent } from "../analytics.js";
+import { logError, formatUserError } from "../logger.js";
 
 let generation = 0; // invalidates in-flight lookups when a newer tap/clear lands
 
@@ -67,9 +68,9 @@ async function runLocate(what) {
     trackEvent("object_selected", { method: what.point ? "tap" : "voice" });
     return selection;
   } catch (err) {
-    console.error("[select] locate failed:", err);
+    logError("select.locate", err, { by: what.point ? "point" : "query" });
     if (myGen === generation) {
-      setState({ selection: null, error: `Selection failed: ${err?.message ?? err}` });
+      setState({ selection: null, error: `Selection failed: ${formatUserError(err)}` });
     }
     return null;
   }
@@ -115,8 +116,8 @@ export async function cutoutSelection({ addToReferences = false, source = "ui" }
     trackEvent("object_cutout", { destination: addToReferences ? "references" : "download" });
     return true;
   } catch (err) {
-    console.error("[select] cutout failed:", err);
-    setState({ error: `Cutout failed: ${err?.message ?? err}` });
+    logError("select.cutout", err, { addToReferences, source });
+    setState({ error: `Cutout failed: ${formatUserError(err)}` });
     return false;
   } finally {
     setState({ cutoutBusy: false, agentActivity: null });

@@ -1,6 +1,7 @@
 // studio.js — Wire the Architectural & 3D Studio modal dialog AND Docked Desktop Inspector (Passes 12–14).
 
 import { getState, subscribe } from "./state.js";
+import { logError } from "./logger.js";
 import {
   setStudioTab,
   setStudioScaleMeters,
@@ -395,7 +396,7 @@ function render(state) {
       if (dcb && dcb.checked !== layer.visible) dcb.checked = layer.visible;
     }
     if (layers.length) {
-      redrawLayerComposite(layers).catch((err) => console.warn("[studio] composite redraw failed:", err));
+      redrawLayerComposite(layers).catch((err) => logError("studio.compositeRedraw", err));
     } else {
       layersCompositeCanvas.width = 0;
       layersCompositeCanvas.height = 0;

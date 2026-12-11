@@ -216,7 +216,19 @@ and Bun's automatic `.env` loading — no Node, no npm packages.
   and UI operations animate the stage with a hairline scan sweep, floating Agent Action HUD, 5-bar
   live voice waveform, and docked CAD/3D card focus highlights (respecting `prefers-reduced-motion`).
 
-**All fourteen passes complete.** The app: capture/upload a room → talk to a Gemini 4 Live AI with
+### Pass 15 — Binary Media Offload Proxy (Layering/8K 500 Fix) & End-to-End Error Logging ✅
+- **Proxy optimization & `/api/media/:id` offload (`server/proxyUtils.js`, `server/index.js`, `js/apiClient.js`):**
+  strips unused `thoughtSignature` blobs (~48–84 MB per 4-layer call) and `thought: true` draft images,
+  offloads large binary PNG/JPEG payloads into a bounded TTL store served with HTTP `Range` (`206 Partial Content`)
+  and strict CSP/sandbox headers, shrinking 73–110 MB `/api/genai/*` JSON envelopes to ~1–2 KB so
+  4-layer RGBA decomposition and 8K upscales never hit cloud ingress response caps.
+- **End-to-end error logging (`js/logger.js`, `POST /api/client-log`):** structured backend proxy logs
+  with correlation `x-request-id`, timing, byte/offload telemetry, secret redaction, and clean JSON
+  `502` handling on upstream timeouts; frontend captures `window.error`, `unhandledrejection`, and
+  action/Studio/Voice errors, formats opaque API JSON errors cleanly for toasts, and forwards sanitized
+  diagnostics to backend logs via rate-limited, same-origin `POST /api/client-log`.
+
+**All fifteen passes complete.** The app: capture/upload a room → talk to a Gemini 4 Live AI with
 Proactive Video and full Studio tools → tap any object for pixel-locked hard-masked edits or
 transparent RGBA cutouts → split the room into 4 interactive RGBA layers (live composite + 3D
 exploded stack + layered pack export) → attach up to 14 reference photos → review persisted history
