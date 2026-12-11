@@ -6,22 +6,31 @@
 
 import { getState, setState, subscribe } from "./state.js";
 
-const radios = document.querySelectorAll('input[name="edit-model"]');
+const modelRadios = document.querySelectorAll('input[name="edit-model"]');
+const thinkingRadios = document.querySelectorAll('input[name="thinking-level"]');
 const groundedToggle = document.getElementById("grounded-toggle");
 
-// User picks a model → store it.
-for (const radio of radios) {
+// User picks a model → store it ('nano3' | 'fast').
+for (const radio of modelRadios) {
   radio.addEventListener("change", () => {
-    if (radio.checked) setState({ editingModel: radio.value }); // 'flash' | 'pro'
+    if (radio.checked) setState({ editingModel: radio.value });
   });
 }
 
-// Real-products grounding (Pass 9) — mirror the checkbox into state.
+// Pass 11: User picks NB3/NB2.1 thinking depth ('minimal' | 'medium' | 'high').
+for (const radio of thinkingRadios) {
+  radio.addEventListener("change", () => {
+    if (radio.checked) setState({ thinkingLevel: radio.value });
+  });
+}
+
+// Real-products grounding (Pass 9/11) — supported on both Nano Banana 3 and 2.1.
 groundedToggle.addEventListener("change", () => setState({ groundedEdits: groundedToggle.checked }));
 
 // Keep the controls reflecting state (e.g. on restore).
 function sync(state) {
-  for (const radio of radios) radio.checked = radio.value === state.editingModel;
+  for (const radio of modelRadios) radio.checked = radio.value === state.editingModel;
+  for (const radio of thinkingRadios) radio.checked = radio.value === state.thinkingLevel;
   groundedToggle.checked = state.groundedEdits;
 }
 subscribe(sync);

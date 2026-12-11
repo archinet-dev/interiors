@@ -12,8 +12,8 @@ import { persistSession } from "./history.js";
 import { sendReferenceContext } from "./voiceSession.js";
 import { trackEvent } from "../analytics.js";
 
-// Keep the payload sane: each reference is re-uploaded with every edit, so cap the count.
-export const MAX_REFERENCES = 4;
+// Pass 11: Nano Banana 3 and 2.1 support up to 14 reference images per request.
+export const MAX_REFERENCES = 14;
 
 // The generic "use everything I attached" edit, for the tray's Add-to-room button. Covers both
 // placeable things (furniture, decor) and surface materials (tile, wallpaper, paint, fabric).

@@ -157,12 +157,53 @@ and Bun's automatic `.env` loading — no Node, no npm packages.
   realtime field (the SDK's `media` maps to legacy `mediaChunks`, which is invisible).
   Transcripts + the editImage tool bridge regression-tested on the new model.
 
-**All ten passes complete.** The app: capture/upload a room → talk to a live AI that sees it and edits
-it via function calling → show it around with the live camera → tap any object (or name it) to edit
-exactly that, grounded in real products
-with sources shown → attach photos of specific items/materials to work into the design → review the
-persisted history (undo/redo/branch) → compare before/after → opt into Pro renders → export at any
-shape/size with generative expand → installable, themed, and accessible.
+### Pass 11 — Gemini Nano Banana 3 & Gemini 4 Core Upgrade ✅
+- **Model modernization:** flagship editing upgraded to `gemini-nano-banana-3` (default) +
+  `gemini-nano-banana-2.1` (Fast tier), vision detection to `gemini-4-hydrogen` (`low` thinking),
+  voice + walk-around scan to `gemini-4-live` (3× faster first audio + **Proactive Video**), and
+  `@google/genai` import map to `3.9.0`.
+- **Hard mask-based editing:** tap-to-select builds an EXIF-aligned binary PNG mask
+  (`BASE_IMAGE` + `MASK`) on Nano Banana 3 so unmasked room pixels stay pixel-locked (with
+  automatic bounding-box fallback above the 2K mask budget).
+- **Transparent RGBA cutouts & 14 references:** tap any object → **✂ Cutout PNG** (download
+  transparent RGBA PNG) or **＋ Pin item** (add cutout directly to `<reference-tray>`, now
+  supporting up to **14** reference items).
+- **Direct 2K/4K/8K upscaling & Thinking depth:** Export dialog supports **8K** and panoramic
+  ratios (`21:9`, `4:1`, `1:4`); Original-shape upscales use Nano Banana 3 direct `UPSCALE`
+  (auto-chaining `1K → 2K → 8K` when needed). Settings adds a **Thinking depth** toggle
+  (`Minimal` / `Medium` / `High`) and Google Web + Image Search grounding across both tiers.
+
+### Pass 12 — Architectural Drawings & Decomposed RGBA Layer Studio ✅
+- **📐 Studio modal (`<dialog id="studio-dialog">`):** accessible tabbed workspace with ceiling
+  height scale calibration (m / ft).
+- **CAD Drawings (`SVG_LAYERING`):** generates editable layered vector **2D Floor Plans**,
+  **Interior Wall Elevations**, **Reflected Ceiling & Lighting Plans (RCP)**, and **Axonometric
+  Cutaways** via Nano Banana 3 + Gemini 4 Hydrogen FF&E/finish specifications.
+- **CAD & Print exports:** zero-dep client-side SVG → AutoCAD/Revit **`.dxf`** converter
+  (`js/cad/svgToDxf.js`, preserving `<g>` layers, CAD Y-up coordinates, and Meters/Feet/mm units),
+  editable **`.svg`**, **`.png`**, and a **Printable Architectural Title-Block Sheet** (PDF via Print).
+- **RGBA Layer Decomposition:** splits the room into 4 full-canvas registered PNG layers (empty
+  inpainted architectural shell + 3 transparent furniture/casegoods/decor layers) with live
+  visibility toggles and composite PNG download.
+
+### Pass 13 — 3D Perception (Metric Depth + 3D Normals) & Blender / Revit / AutoCAD Pack ✅
+- **Dense visual perception:** generates pixel-aligned lossless PNG **Monocular Metric Depth** and
+  **Camera-Space 3D Surface Normals** via Nano Banana 3, with glass/mirror steering (solid
+  architectural plane vs. through-glass depth).
+- **Interactive `<room-3d-viewer>`:** 4 real-time modes — **💡 3D G-Buffer Relight** (drag a 3D
+  light source across the room), **🧊 3D Orbit** point cloud, **📏 Metric Depth** (cursor distance
+  in m/ft), and **🧭 3D Normals**.
+- **Blender → Revit & AutoCAD exports:** zero-dep discontinuity-filtered mesh builder
+  (`js/cad/perception3d.js`) exports **`.glb` (glTF 2.0)**, **`.obj` + `.mtl`**, **`.ply`** cloud,
+  raw depth/normal PNGs, and a self-contained **`build_room_in_blender.py`** script (metric units,
+  Principled BSDF PBR material, matched camera, floor/ceiling guides, and `export_for_revit_and_autocad()`
+  helpers for `.fbx`, `.dxf`, and Bonsai `.ifc`).
+
+**All thirteen passes complete.** The app: capture/upload a room → talk to a Gemini 4 Live AI with
+Proactive Video → tap any object for pixel-locked hard-masked edits or transparent RGBA cutouts →
+attach up to 14 reference photos → review persisted history (undo/redo/branch) → compare before/after →
+upscale up to 8K → open **📐 Studio** for AutoCAD/Revit `.dxf` + layered `.svg` architectural drawings,
+4-layer RGBA decomposition, interactive 3D relighting/orbit, and `.glb`/`.obj`/Blender → Revit/CAD kits.
 
 ### Known manual-verification items
 Real camera capture, live mic/speaker audio, reduced-motion under OS emulation, and Lighthouse

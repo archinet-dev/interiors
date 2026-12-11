@@ -8,7 +8,7 @@
 // optionally be kept in the edit history.
 
 import { getState, setState } from "../state.js";
-import { MODELS, SUPPORTED_RATIOS, nearestSupportedRatio, renderForExport } from "../apiClient.js";
+import { MODELS, SUPPORTED_RATIOS, renderForExport, resolveEditModel } from "../apiClient.js";
 import { recordEdit } from "./history.js";
 import { trackEvent } from "../analytics.js";
 
@@ -120,25 +120,30 @@ export async function exportImage({ ratio = "original", size = "standard", share
     if (lastRender && lastRender.source === activeImage && lastRender.ratio === ratio && lastRender.size === size) {
       blob = lastRender.blob; // same image + options as the previous render — reuse it
     } else {
-      // "Original" upscales still need an explicit supported ratio — the model drifts the
-      // shape when imageConfig.aspectRatio is omitted (live-verified; see apiClient.js).
-      if (!expand) {
-        const { width, height } = await imageDims(activeImage);
-        aspectRatio = nearestSupportedRatio(width, height);
-      } else if (!SUPPORTED_RATIOS.includes(aspectRatio)) {
+      // Pass 11: Pure upscales (!expand) use Nano Banana 3 direct upsampling (task: "UPSCALE"),
+      // which preserves the exact original aspect ratio natively without sending aspectRatio.
+      // Only generative expand sends an explicit aspectRatio.
+      if (expand && !SUPPORTED_RATIOS.includes(aspectRatio)) {
         throw new Error(`Unsupported aspect ratio: ${aspectRatio}`);
       }
 
       const imageSize = size === "standard" ? undefined : size;
-      const model = imageSize ? MODELS.pro : MODELS[editingModel] ?? MODELS.flash;
-      blob = await renderForExport(activeImage, { aspectRatio, imageSize, expand, model });
+      const model = imageSize ? MODELS.nano3 : resolveEditModel(editingModel);
+      blob = await renderForExport(activeImage, {
+        aspectRatio: expand ? aspectRatio : undefined,
+        imageSize,
+        expand,
+        model,
+      });
       lastRender = { source: activeImage, ratio, size, blob };
 
-      // R2 check: confirm the render actually landed near the requested shape; warn, don't block.
-      const { width, height } = await imageDims(blob);
-      const [rw, rh] = aspectRatio.split(":").map(Number);
-      if (Math.abs(Math.log((width / height) / (rw / rh))) > Math.log(1.05)) {
-        setState({ error: `Heads up: the render came back ${width}×${height}, not quite ${aspectRatio}.` });
+      // R2 check: for generative expand, confirm the render landed near the requested shape.
+      if (expand) {
+        const { width, height } = await imageDims(blob);
+        const [rw, rh] = aspectRatio.split(":").map(Number);
+        if (Math.abs(Math.log((width / height) / (rw / rh))) > Math.log(1.05)) {
+          setState({ error: `Heads up: the render came back ${width}×${height}, not quite ${aspectRatio}.` });
+        }
       }
     }
 

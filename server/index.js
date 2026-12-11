@@ -32,6 +32,9 @@ const BLOCKED = /^\/(server\/|\.env|\.git\/)/;
 const server = Bun.serve({
   port: PORT,
   hostname: "0.0.0.0",
+  // Pass 11: Nano Banana 3 8K upscales, SVG layering, and multi-layer decomposition can take
+  // 60–240s upstream. Bun defaults to a 10s idleTimeout, which would drop the connection early.
+  idleTimeout: 255,
   async fetch(req, server) {
     const url = new URL(req.url);
     // decodeURIComponent throws on malformed percent-encoding (e.g. a bare "%"). Guard it so a

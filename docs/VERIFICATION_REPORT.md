@@ -98,3 +98,19 @@ These were not explicit in `PROMPT.md`. My proposed default is given for each; f
 ## RECOMMENDATION
 
 The stack is sound: SDK surface confirmed, all three model IDs callable, only two platform risks (both with clean, decided mitigations). **The single thing I need from you to start Pass 0 is the answer to Ambiguity #1 (local key handling).** Items #2–#6 I'll proceed on with the stated defaults unless you say otherwise.
+
+---
+
+## ADDENDUM — Passes 11–13 Live Verification (2026-12-11)
+
+Verified live against `https://generativelanguage.googleapis.com/v1beta` and npm registry before implementing Passes 11–13:
+
+| Component | Verified Value | Live Probe Result |
+|---|---|---|
+| `@google/genai` CDN import-map | `3.9.0` (`https://esm.sh/@google/genai@3.9.0`) | Loads cleanly in Chromium, 0 console errors |
+| Flagship image / CAD / 3D perception | `gemini-nano-banana-3` | 200 OK across standard edit + Web/Image Search grounding, `imageConfig.task: "UPSCALE"` (2K/4K/8K), `imageConfig.background: "transparent"` (`image/png`), hard binary-PNG mask (`Part.imageMetadata.referenceType: "BASE_IMAGE" \| "MASK"`), and `imageConfig.task: "SVG_LAYERING"` (`image/svg+xml` + `image/png`) |
+| Fast image tier | `gemini-nano-banana-2.1` | 200 OK |
+| Draft image tier | `gemini-3.1-flash-lite-image` | 200 OK (retained) |
+| Vision / architectural specs | `gemini-4-hydrogen` | 200 OK with `thinkingConfig.thinkingLevel: "low"` (note: `"minimal"` returns HTTP 400 on Hydrogen) |
+| Live voice & walk-around video | `gemini-4-live` | WebSocket `setupComplete` with `proactivity: { proactiveVideo: true }` |
+| Bun server timeout | `idleTimeout: 255` | Required for long NB3 8K upscales, `SVG_LAYERING`, and 4-layer decomposition |

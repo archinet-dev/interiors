@@ -14,11 +14,10 @@ import { selectByQuery } from "./select.js";
 import { startMicCapture, PcmPlayer } from "../audio/audioIO.js";
 import { trackEvent } from "../analytics.js";
 
-// Live model. Migrated in Pass 10 from gemini-2.5-flash-native-audio-preview-12-2025 (the
-// official docs name this exact model-string swap) because the walk-around scan needs realtime
-// VIDEO input — the 2.5 native-audio model ignores video frames (verified empirically), while
-// this one is documented for "bidirectional voice and video agents".
-const LIVE_MODEL = "gemini-3.1-flash-live-preview";
+// Live model. Upgraded in Pass 11 from legacy gemini-3.1-flash-live-preview to Gemini 4 Live
+// (`gemini-4-live`), which delivers 3x faster Time to First Audio, Proactive Video during walk-around
+// scans, and stable bidirectional audio/video + function calling (live-verified 2026-12-11).
+const LIVE_MODEL = "gemini-4-live";
 
 const SYSTEM_INSTRUCTION = `You are a friendly, concise interior-design assistant in a live voice conversation. You can SEE the user's room photo and any edited versions sent to you.
 
@@ -88,6 +87,9 @@ export async function startVoiceSession() {
         systemInstruction: SYSTEM_INSTRUCTION,
         inputAudioTranscription: {},
         outputAudioTranscription: {},
+        // Pass 11: Gemini 4 Live Proactive Video lets the agent speak unprompted when the user
+        // pans the live camera across new features during a walk-around room scan.
+        proactivity: { proactiveVideo: true },
         tools: [{ functionDeclarations: [editImageTool] }],
       },
       callbacks: {

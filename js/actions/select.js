@@ -7,7 +7,8 @@
 // themselves to it (see actions/editImage.js).
 
 import { getState, setState } from "../state.js";
-import { locateObject } from "../apiClient.js";
+import { locateObject, extractObjectCutout } from "../apiClient.js";
+import { addReference } from "./references.js";
 import { trackEvent } from "../analytics.js";
 
 let generation = 0; // invalidates in-flight lookups when a newer tap/clear lands
@@ -71,5 +72,44 @@ async function runLocate(what) {
       setState({ selection: null, error: `Selection failed: ${err?.message ?? err}` });
     }
     return null;
+  }
+}
+
+// Pass 11: Extract the currently selected object onto a true transparent RGBA PNG via
+// Nano Banana 3 native alpha transparency. Can either download the PNG or pin it straight
+// into the Reference Tray ("Your items") for reuse across redesigns.
+export async function cutoutSelection({ addToReferences = false } = {}) {
+  const { activeImage, selection, cutoutBusy, editingInFlight, thinkingLevel } = getState();
+  if (cutoutBusy || editingInFlight) return false;
+  if (!activeImage || selection?.status !== "active") {
+    setState({ error: "Tap an object in the photo first to extract a transparent cutout." });
+    return false;
+  }
+
+  setState({ cutoutBusy: true, error: null });
+  try {
+    const pngBlob = await extractObjectCutout(activeImage, selection, { thinkingLevel, imageSize: "2K" });
+    if (addToReferences) {
+      if (getState().activeImage !== activeImage) return false; // room changed while extracting
+      addReference(pngBlob);
+    } else {
+      const slug = (selection.label || "object").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const url = URL.createObjectURL(pngBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `cutout-${slug || "item"}-${Date.now()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    trackEvent("object_cutout", { destination: addToReferences ? "references" : "download" });
+    return true;
+  } catch (err) {
+    console.error("[select] cutout failed:", err);
+    setState({ error: `Cutout failed: ${err?.message ?? err}` });
+    return false;
+  } finally {
+    setState({ cutoutBusy: false });
   }
 }

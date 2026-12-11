@@ -8,7 +8,7 @@ other; they must not drift.**
 
 **Space Makeover Visualizer** — a responsive, device-aware web app that lets a user photograph a room and redesign it in real time by talking to a live voice agent that sees the photo, suggests changes, and edits the image on command.
 
-**Current state: feature-complete through Pass 10** (walking skeleton → camera/upload → voice tool call → history/undo → before-after + Pro renders → polish/PWA → reference items → export controls → tap-to-select targeted edits → grounded "real products" renders with drafts → walk-around camera scan). The capability ledger in `README.md` is the authoritative list of what works today. New work should be a new vertical-slice pass (or a fix) that keeps the app fully runnable.
+**Current state: feature-complete through Pass 13** (walking skeleton → camera/upload → voice tool call → history/undo → before-after → polish/PWA → 14 reference items → export/8K direct upscale → hard-masked tap-to-select + RGBA cutouts → grounded "real products" renders with drafts → walk-around camera scan → Nano Banana 3 & Gemini 4 upgrade → Architectural Drawings Studio with SVG/AutoCAD DXF + 4-layer RGBA decomposition → 3D Metric Depth/Normals viewer + GLB/OBJ/PLY/Blender→Revit/CAD export). The capability ledger in `README.md` is the authoritative list of what works today. New work should be a new vertical-slice pass (or a fix) that keeps the app fully runnable.
 
 ### Authoritative files
 - **`PROMPT.md`** — the complete product spec and the source of truth. It defines hard constraints, the required state/render contract, the architecture, the vertical-slice methodology, acceptance criteria, risk register, and budgets. When the spec and an inferred requirement conflict, the spec wins — stop and ask (constraint H5).
@@ -46,11 +46,11 @@ Platform features in active use: View Transitions API, Popover API, CSS Containe
 ## Architecture
 
 Two AI layers bridged by **function calling**:
-- **Voice layer:** Gemini Live API over a reverse-proxied WebSocket using a native-audio model. The current room image and any reference items are sent as visual context on session start and after every edit.
-- **Edit layer:** image editing via `gemini-3.1-flash-image-preview` (fast default) and `gemini-3-pro-image-preview` (opt-in high quality). Model IDs are constants in `js/apiClient.js` / `js/actions/voiceSession.js`, verified in `docs/VERIFICATION_REPORT.md` — do not change them silently (H5).
+- **Voice layer:** Gemini Live API (`gemini-4-live` with Proactive Video) over a reverse-proxied WebSocket. The current room image and any reference items are sent as visual context on session start and after every edit.
+- **Edit & Studio layer:** image editing, hard binary-PNG masking, RGBA cutouts, 2K/4K/8K direct upsampling, `SVG_LAYERING` architectural drawings, layer decomposition, and dense metric depth + 3D normals via `gemini-nano-banana-3` (default), fast edits via `gemini-nano-banana-2.1`, ~4 s drafts via `gemini-3.1-flash-lite-image`, and vision/specs via `gemini-4-hydrogen`. Model IDs are constants in `js/apiClient.js` / `js/actions/voiceSession.js` — do not change them silently (H5).
 - **The bridge:** `editImage({ prompt })` is registered as a tool on the Live session. Agent decides an edit is needed → tool call → real edit → state update → new image fed back → agent narrates.
 
-Key modules: `js/state.js` (flat pub/sub store), `js/apiClient.js` (single SDK chokepoint), `js/actions/*` (all side effects), `js/main.js` (UI wiring, Blob-URL lifecycle, View Transitions), `js/components/*` (custom elements), `js/db/idb.js` (IndexedDB persistence), `server/index.js` (Bun server/proxy).
+Key modules: `js/state.js` (flat pub/sub store), `js/apiClient.js` (single SDK chokepoint), `js/actions/*` (all side effects), `js/cad/*` (zero-dep SVG→DXF & 3D/Blender exporters), `js/main.js` (UI wiring, Blob-URL lifecycle, View Transitions), `js/studio.js` (Architecture & 3D Studio dialog), `js/components/*` (custom elements), `js/db/idb.js` (IndexedDB persistence), `server/index.js` (Bun server/proxy).
 
 ### Required state/render pattern (do not deviate)
 - **`js/state.js`** — pub/sub exporting `getState()` (frozen snapshot), `setState(partial)` (**shallow** merge of top-level keys, then notify), `subscribe(fn)`.

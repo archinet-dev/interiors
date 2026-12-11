@@ -17,8 +17,10 @@ import "./components/voice-indicator.js";
 import "./components/edit-history.js";
 import "./components/before-after.js";
 import "./components/reference-tray.js";
+import "./components/room-3d-viewer.js";
 import "./settings.js";
 import "./export.js";
+import "./studio.js";
 import "./selectionOverlay.js";
 import "./realMatches.js";
 import "./theme.js";
@@ -31,7 +33,8 @@ import { setPhoto } from "./actions/setPhoto.js";
 import { stopVoiceSession } from "./actions/voiceSession.js";
 import { undo, redo, clearHistory, applyRestoredSession } from "./actions/history.js";
 import { clearReferences } from "./actions/references.js";
-import { clearSelection } from "./actions/select.js";
+import { clearSelection, cutoutSelection } from "./actions/select.js";
+import { clearStudioOutputs } from "./actions/studio.js";
 import { shareImage } from "./actions/exportImage.js";
 import { loadSession } from "./db/idb.js";
 import { attachZoomPan } from "./zoomPan.js";
@@ -76,6 +79,9 @@ const redoButton = document.getElementById("redo-button");
 const retakeButton = document.getElementById("retake-button");
 const selectionBar = document.getElementById("selection-bar");
 const selectionText = document.getElementById("selection-text");
+const selectionActions = document.getElementById("selection-actions");
+const selectionCutout = document.getElementById("selection-cutout");
+const selectionPin = document.getElementById("selection-pin");
 const selectionClear = document.getElementById("selection-clear");
 
 // Build the suggestion chips once; each runs a concrete edit (disabled while one is in flight).
@@ -133,20 +139,36 @@ function render(state) {
   historyStrip.hidden = !hasPhoto;
   actions.hidden = !hasPhoto;
 
-  // Tap-to-select bar (Pass 8): hint → locating → selected chip.
+  // Tap-to-select bar (Pass 8/11): hint → locating → selected chip + transparent RGBA cutout buttons.
   selectionBar.hidden = !hasPhoto || comparing;
   const sel = state.selection;
-  selectionBar.classList.toggle("active", sel?.status === "active");
+  const selActive = sel?.status === "active";
+  selectionBar.classList.toggle("active", selActive);
   selectionText.textContent =
-    sel?.status === "active" ? `Selected: ${sel.label} — your next edit changes only this`
+    state.cutoutBusy ? `Extracting transparent cutout of ${sel?.label || "object"}…`
+    : selActive ? `Selected: ${sel.label} — hard-masked edit or extract cutout`
     : sel?.status === "locating" ? "Identifying…"
     : "Tap any object in the photo to edit just that";
+  selectionActions.hidden = !selActive;
+  selectionCutout.disabled = state.cutoutBusy || state.editingInFlight;
+  selectionPin.disabled = state.cutoutBusy || state.editingInFlight;
   selectionClear.hidden = !sel;
 
-  // Compare toggle + Pro hint.
+  // Compare toggle + Thinking/Model hint (Pass 4/11).
   compareButton.setAttribute("aria-pressed", String(state.comparing));
   compareButton.textContent = state.comparing ? "Exit compare" : "Compare";
-  proHint.hidden = !(hasPhoto && state.editingModel === "pro");
+  if (hasPhoto && state.thinkingLevel === "high") {
+    proHint.hidden = false;
+    proHint.textContent =
+      state.editingModel === "fast"
+        ? "Nano Banana 2.1 · High thinking — sharper layout reasoning, a little slower."
+        : "Nano Banana 3 · High thinking — deepest spatial precision, a little slower.";
+  } else if (hasPhoto && state.editingModel === "fast") {
+    proHint.hidden = false;
+    proHint.textContent = "Nano Banana 2.1 (Fast) selected — quicker iteration; switch to Nano Banana 3 for hard masks & 8K.";
+  } else {
+    proHint.hidden = true;
+  }
 
   // Edit button reflects editing status.
   editButton.disabled = state.editingInFlight;
@@ -220,6 +242,9 @@ shareButton.addEventListener("click", () => shareImage());
 
 // Clear the tap selection (✕ button; Esc handled in the keydown listener below).
 selectionClear.addEventListener("click", () => clearSelection({ announce: true }));
+// Pass 11: Transparent RGBA cutout of the tapped object (download or pin to Reference Tray).
+selectionCutout.addEventListener("click", () => cutoutSelection({ addToReferences: false }));
+selectionPin.addEventListener("click", () => cutoutSelection({ addToReferences: true }));
 
 // Compare toggle — animate the swap via a View Transition (reduced-motion falls back to instant).
 compareButton.addEventListener("click", () => {
@@ -234,6 +259,7 @@ retakeButton.addEventListener("click", () => {
   clearHistory();
   clearReferences(); // a new room means new items
   clearSelection(); // and no lingering outline
+  clearStudioOutputs(); // clear generated drawings/layers/3D for the previous room
   setState({ sourceImage: null, activeImage: null, error: null, comparing: false });
 });
 

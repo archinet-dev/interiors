@@ -20,7 +20,7 @@
     <script type="importmap">
       {
         "imports": {
-          "@google/genai": "https://esm.sh/@google/genai@2.8.0"
+          "@google/genai": "https://esm.sh/@google/genai@3.9.0"
         }
       }
     </script>
@@ -43,9 +43,10 @@
       <!-- Capture surface: camera / upload / drag-drop / sample. Shown until a photo is set. -->
       <camera-capture id="capture"></camera-capture>
 
-      <!-- Top bar (wireframe §C): Compare · Download · Share · Settings — never covers the canvas. -->
+      <!-- Top bar (wireframe §C + Pass 12/13): Compare · Studio · Download · Share · Settings. -->
       <div class="topbar" id="topbar" hidden>
         <button id="compare-button" class="btn-secondary" type="button" aria-pressed="false">Compare</button>
+        <button id="studio-button" class="btn-secondary" type="button">📐 Studio</button>
         <button id="download-button" class="btn-secondary" type="button">↧ Download</button>
         <button id="share-button" class="btn-secondary" type="button">⤴ Share</button>
         <button id="settings-button" class="btn-secondary" type="button" popovertarget="settings-panel">⚙ Settings</button>
@@ -61,9 +62,13 @@
         </div>
       </figure>
 
-      <!-- Tap-to-select status (Pass 8): hint by default; selected-object chip while active. -->
+      <!-- Tap-to-select status (Pass 8/11): hint → locating → selected chip + transparent RGBA cutout actions. -->
       <div class="selection-bar" id="selection-bar" hidden>
         <span id="selection-text" class="selection-text">Tap any object in the photo to edit just that</span>
+        <div class="selection-actions" id="selection-actions" hidden>
+          <button id="selection-cutout" class="selection-action" type="button" title="Download transparent RGBA PNG cutout">✂ Cutout PNG</button>
+          <button id="selection-pin" class="selection-action" type="button" title="Extract transparent cutout into Your items">＋ Pin item</button>
+        </div>
         <button id="selection-clear" class="selection-clear" type="button" aria-label="Clear selection" hidden>✕</button>
       </div>
 
@@ -97,8 +102,8 @@
       <!-- Edit-history filmstrip (Pass 3). Shown once a photo exists. -->
       <edit-history id="history" hidden></edit-history>
 
-      <!-- Brief Pro hint (Pass 4). Shown only when the Pro model is selected. -->
-      <p id="pro-hint" class="pro-hint" hidden>Pro render selected — higher quality, up to 4K, a little slower.</p>
+      <!-- Brief model/thinking hint (Pass 4/11). Shown when high thinking or Fast tier is selected. -->
+      <p id="pro-hint" class="pro-hint" hidden>Nano Banana 3 · High thinking — deepest spatial precision, a little slower.</p>
 
       <!-- Primary actions for an existing photo (Compare/Download/Share/Settings live in the top bar). -->
       <div class="actions" id="actions" hidden>
@@ -108,30 +113,39 @@
         <button id="retake-button" class="btn-secondary" type="button">New photo</button>
       </div>
 
-      <!-- Settings popover (Pass 4) — native Popover API handles dismiss/focus. -->
+      <!-- Settings popover (Pass 4/11) — native Popover API handles dismiss/focus. -->
       <div id="settings-panel" popover class="settings-panel">
-        <h2 class="settings-title">Edit quality</h2>
+        <h2 class="settings-title">Edit model</h2>
         <label class="model-opt">
-          <input type="radio" name="edit-model" value="flash" checked />
-          <span><strong>Flash</strong> — fast, great for iterating (default).</span>
+          <input type="radio" name="edit-model" value="nano3" checked />
+          <span><strong>Nano Banana 3</strong> — flagship quality, pixel-locked hard masks, 8K upscale (default).</span>
         </label>
         <label class="model-opt">
-          <input type="radio" name="edit-model" value="pro" />
-          <span><strong>Pro</strong> — highest quality, up to 4K, slower &amp; costlier.</span>
+          <input type="radio" name="edit-model" value="fast" />
+          <span><strong>Nano Banana 2.1 (Fast)</strong> — lighter &amp; quicker for rapid iteration.</span>
         </label>
+
+        <h2 class="settings-title" style="margin-top: 14px;">Thinking depth</h2>
+        <div class="export-ratios" role="radiogroup" aria-label="Thinking depth">
+          <label class="ratio-opt"><input type="radio" name="thinking-level" value="minimal" /><span>Minimal</span></label>
+          <label class="ratio-opt"><input type="radio" name="thinking-level" value="medium" checked /><span>Medium</span></label>
+          <label class="ratio-opt"><input type="radio" name="thinking-level" value="high" /><span>High</span></label>
+        </div>
+        <p class="export-note">Minimal is fastest; High improves dense room layouts and complex furniture edits.</p>
+
         <h2 class="settings-title" style="margin-top: 14px;">Real products</h2>
         <label class="model-opt">
           <input type="checkbox" id="grounded-toggle" checked />
           <span><strong>Ground edits in Google Search</strong> — changes reference real items from the
-          web, with sources shown under the photo (Flash edits).</span>
+          web &amp; image search, with sources shown under the photo.</span>
         </label>
       </div>
 
-      <!-- Export dialog (Pass 7) — native <dialog> handles modality, focus trap, and Esc.
-           Default Original/Standard downloads the exact current image (no API call). A new shape
-           extends the scene generatively (outpaint); 2K/4K upscale renders via the Pro model. -->
-      <dialog id="export-dialog" class="export-dialog" aria-labelledby="export-title">
-        <h2 id="export-title" class="settings-title">Export image</h2>
+      <!-- Export dialog (Pass 7/11) — native <dialog> handles modality, focus trap, and Esc.
+           Original/Standard downloads instantly. Pure 2K/4K/8K uses Nano Banana 3 direct UPSCALE
+           (composition & ratio preserved); new shapes extend generatively without cropping. -->
+      <dialog id="export-dialog" class="export-dialog" closedby="any" aria-labelledby="export-title">
+        <h1 id="export-title" class="settings-title">Export image</h1>
 
         <fieldset class="export-group">
           <legend>Shape</legend>
@@ -140,20 +154,24 @@
             <label class="ratio-opt"><input type="radio" name="export-ratio" value="1:1" /><span>1:1</span></label>
             <label class="ratio-opt"><input type="radio" name="export-ratio" value="4:3" /><span>4:3</span></label>
             <label class="ratio-opt"><input type="radio" name="export-ratio" value="16:9" /><span>16:9</span></label>
+            <label class="ratio-opt"><input type="radio" name="export-ratio" value="21:9" /><span>21:9</span></label>
             <label class="ratio-opt"><input type="radio" name="export-ratio" value="4:5" /><span>4:5</span></label>
             <label class="ratio-opt"><input type="radio" name="export-ratio" value="9:16" /><span>9:16</span></label>
+            <label class="ratio-opt"><input type="radio" name="export-ratio" value="4:1" /><span>4:1</span></label>
+            <label class="ratio-opt"><input type="radio" name="export-ratio" value="1:4" /><span>1:4</span></label>
           </div>
           <p class="export-note" id="export-ratio-note">A new shape extends your room's scene outward with AI — nothing is cropped or stretched.</p>
         </fieldset>
 
         <fieldset class="export-group">
-          <legend>Size</legend>
+          <legend>Resolution</legend>
           <div class="export-ratios">
             <label class="ratio-opt"><input type="radio" name="export-size" value="standard" checked /><span>Standard</span></label>
             <label class="ratio-opt"><input type="radio" name="export-size" value="2K" /><span>2K</span></label>
             <label class="ratio-opt"><input type="radio" name="export-size" value="4K" /><span>4K</span></label>
+            <label class="ratio-opt"><input type="radio" name="export-size" value="8K" /><span>8K</span></label>
           </div>
-          <p class="export-note">2K and 4K render with the Pro model — higher quality, slower. Original shape upscales at the nearest supported ratio.</p>
+          <p class="export-note">Original-shape 2K/4K/8K uses Nano Banana 3 direct upsampling (exact composition preserved). 8K may take 1–3 min.</p>
         </fieldset>
 
         <label class="export-keep"><input type="checkbox" id="export-keep" /><span>Keep the result in my edit history</span></label>
@@ -161,7 +179,113 @@
         <div class="export-actions">
           <button id="export-cancel" class="btn-secondary" type="button">Cancel</button>
           <button id="export-share" class="btn-secondary" type="button">⤴ Share</button>
-          <button id="export-download" class="btn-primary" type="button">↧ Download</button>
+          <button id="export-download" class="btn-primary" type="button" autofocus>↧ Download</button>
+        </div>
+      </dialog>
+
+      <!-- Architectural & 3D CAD Studio dialog (Passes 12 & 13) — native modal <dialog> + accessible tabs. -->
+      <dialog id="studio-dialog" class="studio-dialog" closedby="any" aria-labelledby="studio-title">
+        <div class="studio-header">
+          <div>
+            <h1 id="studio-title" class="settings-title">Architecture &amp; 3D Studio</h1>
+            <p class="studio-sub">Powered by Gemini Nano Banana 3 — CAD vectors, RGBA layers, 3D depth/normals &amp; Blender export.</p>
+          </div>
+          <button id="studio-close" class="btn-secondary studio-close" type="button" aria-label="Close Studio">✕</button>
+        </div>
+
+        <div class="studio-scale-row">
+          <label for="studio-scale" class="studio-scale-label">Ceiling height calibration (m):</label>
+          <input id="studio-scale" class="studio-scale-input" type="number" min="1.8" max="12" step="0.1" value="2.7" autofocus />
+          <span id="studio-scale-ft" class="studio-scale-ft">8.9 ft</span>
+        </div>
+
+        <div id="studio-tablist" class="studio-tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Studio workflows">
+          <button type="button" role="tab" id="tab-drawings" class="studio-tab" data-tab="drawings" aria-selected="true" focusgroupstart>📐 CAD Drawings</button>
+          <button type="button" role="tab" id="tab-layers" class="studio-tab" data-tab="layers" aria-selected="false">🗂 RGBA Layers</button>
+          <button type="button" role="tab" id="tab-3d" class="studio-tab" data-tab="3d" aria-selected="false">🧊 3D &amp; Blender</button>
+        </div>
+
+        <p id="studio-status" class="studio-status" role="status" aria-live="polite" hidden></p>
+
+        <!-- Panel 1: Layered Vector Architectural Drawings (SVG + AutoCAD DXF + Print Sheet) -->
+        <div role="tabpanel" aria-labelledby="tab-drawings" data-panel="drawings">
+          <div class="studio-panel-body">
+            <div class="studio-controls">
+              <label class="studio-field">
+                <span>Drawing type</span>
+                <select id="drawing-kind" class="studio-select">
+                  <option value="floor-plan">2D Floor Plan (Orthographic)</option>
+                  <option value="elevation">Interior Wall Elevation</option>
+                  <option value="rcp">Reflected Ceiling &amp; Lighting Plan (RCP)</option>
+                  <option value="axonometric">Axonometric / Isometric Cutaway</option>
+                </select>
+              </label>
+              <button id="generate-drawing-btn" class="btn-primary" type="button">Generate Drawing</button>
+            </div>
+
+            <div id="drawing-preview-wrap" class="studio-preview-wrap" hidden>
+              <div id="drawing-preview-frame" class="studio-preview-frame"></div>
+              <div id="drawing-specs" class="studio-specs"></div>
+              <div class="studio-export-row">
+                <label class="studio-inline-field">
+                  <span>DXF units:</span>
+                  <select id="dxf-units" class="studio-select compact">
+                    <option value="meters">Meters</option>
+                    <option value="feet">Feet</option>
+                    <option value="millimeters">Millimeters</option>
+                  </select>
+                </label>
+                <button id="dl-dxf-btn" class="btn-primary" type="button">↧ AutoCAD / Revit .DXF</button>
+                <button id="dl-svg-btn" class="btn-secondary" type="button">↧ Layered .SVG</button>
+                <button id="dl-drawing-png-btn" class="btn-secondary" type="button">↧ .PNG</button>
+                <button id="print-sheet-btn" class="btn-secondary" type="button">🖨 Print / PDF Sheet</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 2: Decomposed RGBA Scene Layers -->
+        <div role="tabpanel" aria-labelledby="tab-layers" data-panel="layers" hidden="until-found">
+          <div class="studio-panel-body">
+            <p class="export-note" style="margin-top: 0;">Split the room into 4 registered full-canvas PNG layers: an inpainted empty architectural shell plus 3 transparent furniture/lighting/decor layers for Photoshop, Figma, or layer swapping.</p>
+            <div class="studio-controls">
+              <button id="decompose-layers-btn" class="btn-primary" type="button">Split Room into 4 RGBA Layers</button>
+              <button id="dl-composite-btn" class="btn-secondary" type="button" disabled>↧ Download Visible Composite</button>
+            </div>
+            <div id="layers-composite-wrap" class="studio-preview-wrap" hidden>
+              <div class="studio-preview-frame checker">
+                <canvas id="layers-composite-canvas"></canvas>
+              </div>
+              <div id="layers-list" class="layers-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 3: Dense 3D Perception (Metric Depth + 3D Normals) & Blender / Revit / AutoCAD Export -->
+        <div role="tabpanel" aria-labelledby="tab-3d" data-panel="3d" hidden="until-found">
+          <div class="studio-panel-body">
+            <div class="studio-controls">
+              <div class="export-ratios" role="radiogroup" aria-label="Glass and mirror depth mode">
+                <label class="ratio-opt"><input type="radio" name="glass-mode" value="first-surface" checked /><span>Solid Glass/Mirrors (Arch.)</span></label>
+                <label class="ratio-opt"><input type="radio" name="glass-mode" value="through-glass" /><span>Through-Glass Depth</span></label>
+              </div>
+              <button id="generate-3d-btn" class="btn-primary" type="button">Generate 3D Depth + Normals</button>
+            </div>
+
+            <div id="studio-3d-wrap" class="studio-preview-wrap" hidden>
+              <room-3d-viewer id="room-3d-viewer"></room-3d-viewer>
+              <div class="studio-export-row">
+                <button type="button" class="btn-primary" data-export-3d="blender-kit" disabled>🧊 Full Blender → Revit/CAD Kit</button>
+                <button type="button" class="btn-secondary" data-export-3d="blender-script" disabled>🐍 Blender .PY</button>
+                <button type="button" class="btn-secondary" data-export-3d="glb" disabled>↧ .GLB (glTF 2.0)</button>
+                <button type="button" class="btn-secondary" data-export-3d="obj" disabled>↧ .OBJ + .MTL</button>
+                <button type="button" class="btn-secondary" data-export-3d="ply" disabled>↧ .PLY Cloud</button>
+                <button type="button" class="btn-secondary" data-export-3d="depth" disabled>↧ Depth PNG</button>
+                <button type="button" class="btn-secondary" data-export-3d="normals" disabled>↧ Normals PNG</button>
+              </div>
+              <p class="export-note">The Blender Kit downloads <code>build_room_in_blender.py</code> + <code>room_3d.obj/.mtl</code> + PBR maps. Run the script in Blender to build a metric-scaled room with Principled BSDF materials and call <code>export_for_revit_and_autocad()</code> for FBX / DXF / IFC.</p>
+            </div>
+          </div>
         </div>
       </dialog>
     </main>

@@ -7,7 +7,7 @@
 //    cache-first with runtime caching, so after one online visit the app loads offline too.
 //  - Network is still required for inference (edits/voice) — only the navigation shell works offline.
 
-const CACHE = "smv-shell-v10"; // bump to invalidate older shell caches when files/CDN change
+const CACHE = "smv-shell-v13"; // bump to invalidate older shell caches when files/CDN change
 
 const SHELL = [
   "/",
@@ -16,6 +16,7 @@ const SHELL = [
   "/manifest.webmanifest",
   "/js/state.js",
   "/js/main.js",
+  "/js/analytics.js",
   "/js/apiClient.js",
   "/js/actions/editImage.js",
   "/js/actions/setPhoto.js",
@@ -24,6 +25,9 @@ const SHELL = [
   "/js/actions/exportImage.js",
   "/js/actions/references.js",
   "/js/actions/select.js",
+  "/js/actions/studio.js",
+  "/js/cad/svgToDxf.js",
+  "/js/cad/perception3d.js",
   "/js/selectionOverlay.js",
   "/js/realMatches.js",
   "/js/audio/audioIO.js",
@@ -33,10 +37,12 @@ const SHELL = [
   "/js/components/edit-history.js",
   "/js/components/before-after.js",
   "/js/components/reference-tray.js",
+  "/js/components/room-3d-viewer.js",
   "/js/db/idb.js",
   "/js/zoomPan.js",
   "/js/settings.js",
   "/js/export.js",
+  "/js/studio.js",
   "/js/theme.js",
   "/js/toast.js",
   "/js/pwa.js",

@@ -19,6 +19,24 @@ const chosen = (name) => document.querySelector(`input[name="${name}"]:checked`)
 
 openButton.addEventListener("click", () => dialog.showModal());
 cancelButton.addEventListener("click", () => dialog.close());
+dialog.addEventListener("close", () => {
+  dialog.returnValue = "";
+});
+
+// Light-dismiss fallback for browsers without native <dialog closedby="any"> (Safari).
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  const outside = (e) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let pressedOutside = false;
+  dialog.addEventListener("pointerdown", (e) => {
+    pressedOutside = outside(e);
+  });
+  dialog.addEventListener("pointerup", (e) => {
+    if (pressedOutside && outside(e)) dialog.close();
+  });
+}
 
 async function run(share) {
   const ok = await exportImage({
