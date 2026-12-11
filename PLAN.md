@@ -101,3 +101,33 @@
 - [x] Update `README.md`, `docs/decisions.md`, `docs/VERIFICATION_REPORT.md`, `AGENTS.md`, and `CLAUDE.md` (keep `AGENTS.md` and `CLAUDE.md` strictly in sync!)
 - [x] Commit cleanly and push to `origin/main` (`https://github.com/archinet-dev/interiors`)
 - [x] Sync / publish updated app to Replit (`https://replit.com/@BryanRice/interiors` → `https://outlouddesign.replit.app`) via Replit MCP and verify live status
+
+
+---
+
+## Pass 14 — Responsive Architectural Workbench, Live Layering Prompt & Agent UI Choreography
+**Goal:** Keep the mobile-first single-column experience intact on narrow screens (`< 960px`) while progressively enhancing large tablets and desktops (`>= 960px`) into a state-of-the-art, full-viewport Architectural Studio Workbench showcasing HTML5, CSS Container Queries (`@container`), `:has()`, `@starting-style`, View Transitions, interactive 3D exploded RGBA layer stacks, an automatic desktop layering prompt, and real-time Gemini 4 Live agent UI choreography.
+
+### Acceptance Criteria
+1. **Mobile-first preserved (`375px`):** Single-column layout, compact chips, zero horizontal overflow, full touch usability unchanged.
+2. **Desktop / Large Tablet Workbench (`>= 960px` & `1440px`):**
+   - When a photo is loaded, CSS `:has()` collapses the header into a sleek single-row studio bar and expands `.workspace` into a full-viewport two-column split: dominant **Hero Stage** (left, ~65–70% width, large image canvas + timeline filmstrip + actions) and **Docked Studio Inspector** (right, `container-type: inline-size`) exposing Voice Co-Pilot, Nano Banana 3 Layers, CAD/3D Quick-Launch, Directions, Reference Tray (up to 14), and Real Matches inline.
+   - CSS `@container` queries adapt `.dir-grid`, `<voice-indicator>`, `<reference-tray>`, `<edit-history>`, and inspector controls cleanly to their container widths (not viewport guesses).
+3. **Desktop Layering Prompt & Interactive Layer Stage:**
+   - On wide screens (`>= 960px`), loading a room photo shows a non-blocking **Layer this room?** prompt card offering one-click Nano Banana 3 4-layer RGBA decomposition (dismissible per photo).
+   - Once layered, users can toggle individual layers, **Solo** a layer, switch the main Hero Stage into **Live Layered Canvas** or **3D Exploded Layer Stack** (CSS 3D isometric depth fan of all 4 RGBA layers), download individual PNGs, download the visible composite PNG, or export the full layered pack (all PNGs + JSON layer manifest).
+4. **Live Agent UI Choreography & Studio Tools:**
+   - Gemini 4 Live (`js/actions/voiceSession.js`) gains `decomposeLayers`, `generateDrawing`, `generate3dModel`, and `extractCutout` function tools alongside `editImage`.
+   - `state.agentActivity` drives purposeful animations on the affected surface (hairline canvas scan beam during edits, live Agent Action HUD pill, Inspector panel focus highlight, smooth `@starting-style` entrances, View Transitions on image/layer swaps) for both voice and button/tap actions.
+5. **Modern CSS & Craft Floor Compliance:**
+   - `@starting-style` + `transition-behavior: allow-discrete` + `overlay` top-layer transitions on `<dialog>` / `[popover]` (with JS exit fallback and `prefers-reduced-motion` path).
+   - Consistent inline SVG icons (replacing toolbar emojis), themed browser surfaces (`::selection`, `caret-color`, `accent-color`, thin scrollbars, `tabular-nums`), zero kicker-above-heading violation, all functional text `>= 11px`.
+   - Zero console errors across mobile (`390×844`) and desktop (`1440×900`) Playwright verifications, plus QA review and Replit deploy.
+
+### Tasks
+- [x] Extend `js/state.js` with flat keys `layerPromptDismissed`, `canvasViewMode` (`'photo' | 'layers' | 'exploded'`), `agentActivity`, `inspectorTab` (`'design' | 'layers' | 'studio'`)
+- [x] Extend `js/actions/studio.js` (`dismissLayerPrompt`, `setCanvasViewMode`, `soloLayer`, `exportLayeredPack`, `setInspectorTab`) and `js/actions/voiceSession.js` (register Studio tools + emit `agentActivity` choreography events)
+- [x] Refactor `index.html` & `styles.css` with semantic `.hero-stage` + `.studio-inspector` workbench containers, CSS Container Queries, `:has()` state layout, `@starting-style` top-layer animations, consistent SVG icons, and 3D exploded layer stack stage
+- [x] Wire live desktop layer prompt, docked inspector, on-canvas layer composite + 3D exploded view, and agent choreography HUD in `js/main.js`, `js/studio.js`, `js/components/voice-indicator.js`, and `sw.js` (`smv-shell-v14`)
+- [x] Run unit tests, mobile + desktop Playwright E2E + visual screenshots (`390×844` and `1440×900`), Impeccable detect scan, and QA subagent review
+- [x] Update `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/passes/PASS_14.md`, push to GitHub, and publish to Replit

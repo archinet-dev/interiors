@@ -4,19 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Space Makeover Visualizer</title>
-    <meta name="description" content="Redesign a room in real time by talking to a live voice agent that sees your photo and edits it on command." />
+    <meta name="description" content="Redesign a room in real time by talking to a live voice agent that sees your photo, splits RGBA layers, drafts AutoCAD/SVG drawings, and exports 3D models for Blender and Revit." />
     <link rel="icon" href="assets/icon-192.png" />
     <link rel="stylesheet" href="styles.css" />
 
-    <!-- PWA: installable, offline shell (Pass 5). -->
+    <!-- PWA: installable, offline shell (Pass 5–14). -->
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="assets/icon-192.png" />
-    <meta name="theme-color" content="#e8e8e4" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#19191b" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ecece8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141517" media="(prefers-color-scheme: dark)" />
 
-    <!-- Import map: resolves the only allowed dependency to its ESM build. No build step (H2).
-         esm.sh bundles transitive deps into the served module (unlike esm.run, which fetched
-         p-retry separately and intermittently 404'd), so the SDK loads as a single reliable request. -->
+    <!-- Import map: resolves the only allowed dependency to its ESM build. No build step (H2). -->
     <script type="importmap">
       {
         "imports": {
@@ -31,98 +29,277 @@
   <body>
     <header class="app-header">
       <div class="header-controls">
-        <a class="help-link" href="docs/manual.html" target="_blank" rel="noopener" title="Open the user guide">📖 Guide</a>
-        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Theme">🌗</button>
+        <span class="brand-lockup">
+          <svg class="ui-icon brand-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+          </svg>
+          <span class="brand-name">Space Makeover Visualizer</span>
+        </span>
+        <span id="header-model-pill" class="header-model-pill" hidden>Nano Banana 3 · Medium</span>
+        <div class="header-right">
+          <a class="help-link" href="docs/manual.html" target="_blank" rel="noopener" title="Open the user guide">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22z" />
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+            </svg>
+            <span>Guide</span>
+          </a>
+          <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Theme">🌗</button>
+        </div>
       </div>
-      <p class="eyebrow">Space Makeover Visualizer</p>
-      <h1>Redesign your room, out loud.</h1>
-      <p class="lede">Photograph or upload a room, then redesign it with a single tap.</p>
+      <div class="header-intro">
+        <h1>Redesign your room, out loud.</h1>
+        <p class="lede">Photograph or upload a room, talk to a live AI architect, decompose RGBA layers, and export AutoCAD drawings &amp; 3D Blender kits.</p>
+      </div>
     </header>
 
-    <main class="workspace">
+    <main class="workspace" id="workspace">
       <!-- Capture surface: camera / upload / drag-drop / sample. Shown until a photo is set. -->
       <camera-capture id="capture"></camera-capture>
 
-      <!-- Top bar (wireframe §C + Pass 12/13): Compare · Studio · Download · Share · Settings. -->
-      <div class="topbar" id="topbar" hidden>
-        <button id="compare-button" class="btn-secondary" type="button" aria-pressed="false">Compare</button>
-        <button id="studio-button" class="btn-secondary" type="button">📐 Studio</button>
-        <button id="download-button" class="btn-secondary" type="button">↧ Download</button>
-        <button id="share-button" class="btn-secondary" type="button">⤴ Share</button>
-        <button id="settings-button" class="btn-secondary" type="button" popovertarget="settings-panel">⚙ Settings</button>
-      </div>
+      <!-- HERO STAGE (Left column on desktop/large tablet; full-width primary column on mobile) -->
+      <section class="hero-stage" id="hero-stage" hidden aria-label="Room design stage">
+        <!-- Top command bar: Compare · Canvas Mode (when layered) · Studio · Download · Share · Settings -->
+        <div class="topbar" id="topbar" hidden>
+          <div class="topbar-group">
+            <button id="compare-button" class="btn-secondary icon-btn" type="button" aria-pressed="false">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <line x1="12" y1="4" x2="12" y2="20" />
+              </svg>
+              <span class="btn-label">Compare</span>
+            </button>
+            <!-- Appears once the room has been split into RGBA layers (Pass 14) -->
+            <div class="stage-mode-group" id="stage-mode-group" role="group" aria-label="Canvas layer view" hidden>
+              <button type="button" class="stage-mode-btn" data-canvas-mode="photo" aria-pressed="true">Photo</button>
+              <button type="button" class="stage-mode-btn" data-canvas-mode="layers" aria-pressed="false">Layers</button>
+              <button type="button" class="stage-mode-btn" data-canvas-mode="exploded" aria-pressed="false">3D Stack</button>
+            </div>
+          </div>
 
-      <!-- The room view. Shown once a photo exists. The wrapper carries the zoom/pan transform so
-           the tap-to-select outline (Pass 8) stays glued to the photo at any zoom. -->
-      <figure class="image-card" id="image-view" hidden>
-        <div class="canvas-wrap">
-          <img id="room-image" alt="The room being redesigned" />
-          <svg id="selection-overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
-          <span id="draft-badge" class="draft-badge" hidden>Draft — refining…</span>
+          <div class="topbar-group">
+            <button id="studio-button" class="btn-secondary icon-btn" type="button">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3 3 7.5 12 12l9-4.5z" />
+                <path d="M3 12l9 4.5 9-4.5" />
+                <path d="M3 16.5 12 21l9-4.5" />
+              </svg>
+              <span>Studio</span>
+            </button>
+            <button id="download-button" class="btn-secondary icon-btn" type="button">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M4 19h16" />
+              </svg>
+              <span>Export</span>
+            </button>
+            <button id="share-button" class="btn-secondary icon-btn" type="button">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
+                <polyline points="16 6 12 2 8 6" />
+                <line x1="12" y1="2" x2="12" y2="15" />
+              </svg>
+              <span>Share</span>
+            </button>
+            <button id="settings-button" class="btn-secondary icon-btn" type="button" popovertarget="settings-panel">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+              <span>Settings</span>
+            </button>
+          </div>
         </div>
-      </figure>
 
-      <!-- Tap-to-select status (Pass 8/11): hint → locating → selected chip + transparent RGBA cutout actions. -->
-      <div class="selection-bar" id="selection-bar" hidden>
-        <span id="selection-text" class="selection-text">Tap any object in the photo to edit just that</span>
-        <div class="selection-actions" id="selection-actions" hidden>
-          <button id="selection-cutout" class="selection-action" type="button" title="Download transparent RGBA PNG cutout">✂ Cutout PNG</button>
-          <button id="selection-pin" class="selection-action" type="button" title="Extract transparent cutout into Your items">＋ Pin item</button>
+        <!-- Primary Room Canvas (supports Photo, Live Composited Layers, and 3D Exploded Stack) -->
+        <figure class="image-card" id="image-view" hidden>
+          <div class="canvas-wrap" id="canvas-wrap">
+            <img id="room-image" alt="The room being redesigned" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E" />
+            <svg id="selection-overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <!-- Live on-canvas RGBA layer composite (Pass 14) -->
+            <div id="canvas-layers-wrap" class="canvas-layers-wrap checker" hidden>
+              <canvas id="hero-layers-canvas" role="img" aria-label="Live composited room layers"></canvas>
+            </div>
+            <!-- 3D Isometric Exploded Layer Stack stage (Pass 14) -->
+            <div id="canvas-exploded-wrap" class="canvas-exploded-wrap" hidden>
+              <div id="exploded-stack" class="exploded-stack" role="group" aria-label="3D exploded RGBA layer stack"></div>
+              <p class="exploded-caption">3D Exploded RGBA Stack · click a plane or use Inspector to solo</p>
+            </div>
+            <!-- Animated hairline scan sweep + live Agent Action HUD (Pass 14) -->
+            <div id="scan-beam" class="scan-beam" aria-hidden="true" hidden></div>
+            <div id="agent-hud" class="agent-hud" role="status" aria-live="polite" hidden>
+              <svg class="agent-hud-spinner" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+              </svg>
+              <span id="agent-hud-text">Working…</span>
+            </div>
+            <span id="draft-badge" class="draft-badge" hidden>Draft · refining…</span>
+          </div>
+        </figure>
+
+        <!-- Before/after comparison (Pass 4). Shown only while comparing. -->
+        <before-after id="compare-view" hidden></before-after>
+
+        <!-- Tap-to-select status (Pass 8/11): hint → locating → selected chip + transparent RGBA cutout actions. -->
+        <div class="selection-bar" id="selection-bar" hidden>
+          <span id="selection-text" class="selection-text">Tap any object in the photo to edit just that</span>
+          <div class="selection-actions" id="selection-actions" hidden>
+            <button id="selection-cutout" class="selection-action" type="button" title="Download transparent RGBA PNG cutout">Cutout PNG</button>
+            <button id="selection-pin" class="selection-action" type="button" title="Extract transparent cutout into Your items">+ Pin item</button>
+          </div>
+          <button id="selection-clear" class="selection-clear" type="button" aria-label="Clear selection" hidden>✕</button>
         </div>
-        <button id="selection-clear" class="selection-clear" type="button" aria-label="Clear selection" hidden>✕</button>
-      </div>
 
-      <!-- Before/after comparison (Pass 4). Shown only while comparing. -->
-      <before-after id="compare-view" hidden></before-after>
+        <!-- Edit-history filmstrip timeline (Pass 3). -->
+        <edit-history id="history" hidden></edit-history>
 
-      <!-- Voice assistant: the primary edit affordance (Pass 2). Shown once a photo exists. -->
-      <voice-indicator id="voice" hidden></voice-indicator>
-
-      <!-- Desktop "three directions" cards (wireframe §K3): the agent's richer opener.
-           Shown on wide viewports; mobile uses the compact chips below instead. -->
-      <section class="directions" id="directions" hidden aria-label="Suggested directions">
-        <p class="dir-intro">Three directions I’d try for this room — tap one, or just say it.</p>
-        <div class="dir-grid" id="dir-grid"></div>
+        <!-- Primary stage actions -->
+        <div class="actions" id="actions" hidden>
+          <button id="edit-button" class="btn-primary" type="button">Try a sample edit</button>
+          <button id="undo-button" class="btn-secondary" type="button" aria-keyshortcuts="Meta+Z Control+Z">Undo</button>
+          <button id="redo-button" class="btn-secondary" type="button" aria-keyshortcuts="Shift+Meta+Z Shift+Control+Z">Redo</button>
+          <button id="retake-button" class="btn-secondary" type="button">New photo</button>
+        </div>
       </section>
 
-      <!-- Suggestion chips (wireframe §K2): the compact "two ways in" — tap a quick edit or speak. -->
-      <div class="chips" id="suggestions" hidden aria-label="Suggested edits"></div>
+      <!-- DOCKED STUDIO INSPECTOR (Right rail on desktop/large tablet; flows cleanly underneath on mobile) -->
+      <aside class="studio-inspector" id="studio-inspector" hidden aria-label="AI Co-Pilot and Studio Inspector">
+        <!-- Live Voice Co-Pilot (Pass 2 / 11 / 14) -->
+        <voice-indicator id="voice" hidden></voice-indicator>
 
-      <!-- Real matches (Pass 9): the real-world sources a grounded edit referenced, plus Google's
-           required search-suggestions widget. Shown for the active history entry when grounded. -->
-      <section id="real-matches" class="real-matches" hidden aria-label="Real product matches for this edit">
-        <p class="rm-title">Real matches — this edit referenced these sources</p>
-        <div id="rm-links" class="rm-links"></div>
-        <div id="rm-suggestions" class="rm-suggestions"></div>
-      </section>
+        <!-- Desktop Layering Prompt (Pass 14): asks user on full-size screens whether to split the room into RGBA layers -->
+        <section id="layer-prompt-banner" class="layer-prompt-banner" hidden aria-label="Layer decomposition prompt">
+          <div class="lpb-head">
+            <svg class="ui-icon lpb-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3 3 7.5 12 12l9-4.5z" />
+              <path d="M3 12l9 4.5 9-4.5" />
+              <path d="M3 16.5 12 21l9-4.5" />
+            </svg>
+            <div>
+              <h2 class="lpb-title">Layer this room with Nano Banana 3?</h2>
+              <p class="lpb-desc">Separate the empty architectural shell from furniture, casegoods, and lighting as 4 editable RGBA PNGs.</p>
+            </div>
+          </div>
+          <div class="lpb-actions">
+            <button id="lpb-accept" class="btn-primary lpb-btn" type="button">Split into 4 Layers</button>
+            <button id="lpb-dismiss" class="btn-secondary lpb-btn" type="button">Not now</button>
+          </div>
+        </section>
 
-      <!-- Reference items tray (Pass 6): attach photos of furniture/decor/materials to use in the room. -->
-      <reference-tray id="references" hidden></reference-tray>
+        <!-- Docked Desktop Inspector Tabs (shown on wide screens; mobile shows Design flow directly) -->
+        <div id="inspector-tablist" class="inspector-tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Inspector sections">
+          <button type="button" role="tab" id="itab-design" class="inspector-tab" data-itab="design" aria-selected="true" focusgroupstart>Design</button>
+          <button type="button" role="tab" id="itab-layers" class="inspector-tab" data-itab="layers" aria-selected="false">
+            <span>Layers</span>
+            <span id="itab-layers-badge" class="tab-badge" hidden>4</span>
+          </button>
+          <button type="button" role="tab" id="itab-studio" class="inspector-tab" data-itab="studio" aria-selected="false">CAD &amp; 3D</button>
+        </div>
 
-      <!-- Edit-history filmstrip (Pass 3). Shown once a photo exists. -->
-      <edit-history id="history" hidden></edit-history>
+        <!-- Inspector Panel 1: Design (Directions, Chips, Real Matches, Reference Tray) -->
+        <div role="tabpanel" aria-labelledby="itab-design" data-ipanel="design" class="inspector-panel">
+          <div class="inspector-panel-body">
+            <section class="directions" id="directions" hidden aria-label="Suggested directions">
+              <p class="dir-intro">Three directions to try: tap one, or ask out loud.</p>
+              <div class="dir-grid" id="dir-grid"></div>
+            </section>
 
-      <!-- Brief model/thinking hint (Pass 4/11). Shown when high thinking or Fast tier is selected. -->
-      <p id="pro-hint" class="pro-hint" hidden>Nano Banana 3 · High thinking — deepest spatial precision, a little slower.</p>
+            <div class="chips" id="suggestions" hidden aria-label="Suggested edits"></div>
 
-      <!-- Primary actions for an existing photo (Compare/Download/Share/Settings live in the top bar). -->
-      <div class="actions" id="actions" hidden>
-        <button id="edit-button" class="btn-primary" type="button">Try a sample edit</button>
-        <button id="undo-button" class="btn-secondary" type="button" aria-keyshortcuts="Meta+Z Control+Z">Undo</button>
-        <button id="redo-button" class="btn-secondary" type="button" aria-keyshortcuts="Shift+Meta+Z Shift+Control+Z">Redo</button>
-        <button id="retake-button" class="btn-secondary" type="button">New photo</button>
-      </div>
+            <section id="real-matches" class="real-matches" hidden aria-label="Real product matches for this edit">
+              <p class="rm-title">Real matches · referenced sources</p>
+              <div id="rm-links" class="rm-links"></div>
+              <div id="rm-suggestions" class="rm-suggestions"></div>
+            </section>
+
+            <reference-tray id="references" hidden></reference-tray>
+
+            <p id="pro-hint" class="pro-hint" hidden>Nano Banana 3 · High thinking: deepest spatial precision, a little slower.</p>
+          </div>
+        </div>
+
+        <!-- Inspector Panel 2: Docked RGBA Layers Deck (Pass 14) -->
+        <div role="tabpanel" aria-labelledby="itab-layers" data-ipanel="layers" class="inspector-panel" hidden="until-found">
+          <div class="inspector-panel-body">
+            <div id="dock-layers-empty" class="dock-empty">
+              <p class="dock-empty-title">No RGBA layers yet</p>
+              <p class="dock-empty-desc">Use Nano Banana 3 layer decomposition to peel furniture, casegoods, and lighting away from the inpainted room shell. Toggle live on the main canvas or export for Photoshop &amp; Figma.</p>
+              <button id="dock-split-btn" class="btn-primary" type="button">Split Room into 4 RGBA Layers</button>
+            </div>
+
+            <div id="dock-layers-active" class="dock-layers-active" hidden>
+              <div class="dock-toolbar">
+                <button id="dock-mode-layers" class="btn-secondary compact-btn" type="button" aria-pressed="false">Live Composite</button>
+                <button id="dock-mode-exploded" class="btn-secondary compact-btn" type="button" aria-pressed="false">3D Exploded</button>
+                <button id="dock-resplit-btn" class="btn-secondary compact-btn" type="button">Re-split</button>
+              </div>
+              <div id="dock-layers-list" class="layers-list"></div>
+              <div class="dock-export-actions">
+                <button id="dock-export-pack" class="btn-primary compact-btn" type="button">Export Layered Pack (PNGs + JSON)</button>
+                <button id="dock-export-composite" class="btn-secondary compact-btn" type="button">Download Visible Composite</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inspector Panel 3: Docked CAD Drawings & 3D Blender Quick-Workbench (Pass 14) -->
+        <div role="tabpanel" aria-labelledby="itab-studio" data-ipanel="studio" class="inspector-panel" hidden="until-found">
+          <div class="inspector-panel-body">
+            <div class="dock-card" data-agent-target="drawing">
+              <div class="dock-card-head">
+                <h2 class="dock-card-title">CAD Architectural Drawings</h2>
+                <span class="dock-tag">SVG + DXF</span>
+              </div>
+              <p class="dock-card-desc">Generate editable vector drawings via Nano Banana 3 <code>SVG_LAYERING</code> calibrated to your ceiling height.</p>
+              <div class="dock-quick-grid">
+                <button type="button" class="btn-secondary compact-btn" data-quick-drawing="floor-plan">2D Floor Plan</button>
+                <button type="button" class="btn-secondary compact-btn" data-quick-drawing="elevation">Wall Elevation</button>
+                <button type="button" class="btn-secondary compact-btn" data-quick-drawing="rcp">Ceiling / RCP</button>
+                <button type="button" class="btn-secondary compact-btn" data-quick-drawing="axonometric">Axonometric</button>
+              </div>
+              <div id="dock-drawing-ready" class="dock-ready-bar" hidden>
+                <span id="dock-drawing-label" class="dock-ready-label"></span>
+                <div class="dock-ready-btns">
+                  <button type="button" class="btn-primary compact-btn" id="dock-dl-dxf">.DXF</button>
+                  <button type="button" class="btn-secondary compact-btn" id="dock-dl-svg">.SVG</button>
+                  <button type="button" class="btn-secondary compact-btn" id="dock-open-drawings">Inspect</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="dock-card" data-agent-target="3d">
+              <div class="dock-card-head">
+                <h2 class="dock-card-title">3D Perception &amp; Blender → Revit</h2>
+                <span class="dock-tag">GLB + OBJ + PY</span>
+              </div>
+              <p class="dock-card-desc">Extract metric depth &amp; camera-space 3D normals for real-time relighting, 3D orbit, and Blender/Revit/AutoCAD export.</p>
+              <div class="dock-quick-row">
+                <button type="button" class="btn-primary compact-btn" id="dock-gen-3d">Generate 3D Depth + Normals</button>
+                <button type="button" class="btn-secondary compact-btn" id="dock-open-3d">Open 3D Studio</button>
+              </div>
+              <div id="dock-3d-ready" class="dock-ready-bar" hidden>
+                <span class="dock-ready-label">3D G-buffer ready</span>
+                <div class="dock-ready-btns">
+                  <button type="button" class="btn-primary compact-btn" id="dock-dl-blender">Blender Kit</button>
+                  <button type="button" class="btn-secondary compact-btn" id="dock-dl-glb">.GLB</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
 
       <!-- Settings popover (Pass 4/11) — native Popover API handles dismiss/focus. -->
       <div id="settings-panel" popover class="settings-panel">
         <h2 class="settings-title">Edit model</h2>
         <label class="model-opt">
           <input type="radio" name="edit-model" value="nano3" checked />
-          <span><strong>Nano Banana 3</strong> — flagship quality, pixel-locked hard masks, 8K upscale (default).</span>
+          <span><strong>Nano Banana 3</strong>: flagship quality, pixel-locked hard masks, 8K upscale (default).</span>
         </label>
         <label class="model-opt">
           <input type="radio" name="edit-model" value="fast" />
-          <span><strong>Nano Banana 2.1 (Fast)</strong> — lighter &amp; quicker for rapid iteration.</span>
+          <span><strong>Nano Banana 2.1 (Fast)</strong>: lighter &amp; quicker for rapid iteration.</span>
         </label>
 
         <h2 class="settings-title" style="margin-top: 14px;">Thinking depth</h2>
@@ -136,14 +313,12 @@
         <h2 class="settings-title" style="margin-top: 14px;">Real products</h2>
         <label class="model-opt">
           <input type="checkbox" id="grounded-toggle" checked />
-          <span><strong>Ground edits in Google Search</strong> — changes reference real items from the
+          <span><strong>Ground edits in Google Search</strong>: changes reference real items from the
           web &amp; image search, with sources shown under the photo.</span>
         </label>
       </div>
 
-      <!-- Export dialog (Pass 7/11) — native <dialog> handles modality, focus trap, and Esc.
-           Original/Standard downloads instantly. Pure 2K/4K/8K uses Nano Banana 3 direct UPSCALE
-           (composition & ratio preserved); new shapes extend generatively without cropping. -->
+      <!-- Export dialog (Pass 7/11) — native <dialog> handles modality, focus trap, and Esc. -->
       <dialog id="export-dialog" class="export-dialog" closedby="any" aria-labelledby="export-title">
         <h1 id="export-title" class="settings-title">Export image</h1>
 
@@ -160,7 +335,7 @@
             <label class="ratio-opt"><input type="radio" name="export-ratio" value="4:1" /><span>4:1</span></label>
             <label class="ratio-opt"><input type="radio" name="export-ratio" value="1:4" /><span>1:4</span></label>
           </div>
-          <p class="export-note" id="export-ratio-note">A new shape extends your room's scene outward with AI — nothing is cropped or stretched.</p>
+          <p class="export-note" id="export-ratio-note">A new shape extends your room's scene outward with AI, so nothing is cropped or stretched.</p>
         </fieldset>
 
         <fieldset class="export-group">
@@ -178,8 +353,8 @@
 
         <div class="export-actions">
           <button id="export-cancel" class="btn-secondary" type="button">Cancel</button>
-          <button id="export-share" class="btn-secondary" type="button">⤴ Share</button>
-          <button id="export-download" class="btn-primary" type="button" autofocus>↧ Download</button>
+          <button id="export-share" class="btn-secondary" type="button">Share</button>
+          <button id="export-download" class="btn-primary" type="button" autofocus>Download</button>
         </div>
       </dialog>
 
@@ -188,7 +363,7 @@
         <div class="studio-header">
           <div>
             <h1 id="studio-title" class="settings-title">Architecture &amp; 3D Studio</h1>
-            <p class="studio-sub">Powered by Gemini Nano Banana 3 — CAD vectors, RGBA layers, 3D depth/normals &amp; Blender export.</p>
+            <p class="studio-sub">Powered by Gemini Nano Banana 3: CAD vectors, RGBA layers, 3D depth/normals &amp; Blender export.</p>
           </div>
           <button id="studio-close" class="btn-secondary studio-close" type="button" aria-label="Close Studio">✕</button>
         </div>
@@ -200,9 +375,9 @@
         </div>
 
         <div id="studio-tablist" class="studio-tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Studio workflows">
-          <button type="button" role="tab" id="tab-drawings" class="studio-tab" data-tab="drawings" aria-selected="true" focusgroupstart>📐 CAD Drawings</button>
-          <button type="button" role="tab" id="tab-layers" class="studio-tab" data-tab="layers" aria-selected="false">🗂 RGBA Layers</button>
-          <button type="button" role="tab" id="tab-3d" class="studio-tab" data-tab="3d" aria-selected="false">🧊 3D &amp; Blender</button>
+          <button type="button" role="tab" id="tab-drawings" class="studio-tab" data-tab="drawings" aria-selected="true" focusgroupstart>CAD Drawings</button>
+          <button type="button" role="tab" id="tab-layers" class="studio-tab" data-tab="layers" aria-selected="false">RGBA Layers</button>
+          <button type="button" role="tab" id="tab-3d" class="studio-tab" data-tab="3d" aria-selected="false">3D &amp; Blender</button>
         </div>
 
         <p id="studio-status" class="studio-status" role="status" aria-live="polite" hidden></p>
@@ -235,10 +410,10 @@
                     <option value="millimeters">Millimeters</option>
                   </select>
                 </label>
-                <button id="dl-dxf-btn" class="btn-primary" type="button">↧ AutoCAD / Revit .DXF</button>
-                <button id="dl-svg-btn" class="btn-secondary" type="button">↧ Layered .SVG</button>
-                <button id="dl-drawing-png-btn" class="btn-secondary" type="button">↧ .PNG</button>
-                <button id="print-sheet-btn" class="btn-secondary" type="button">🖨 Print / PDF Sheet</button>
+                <button id="dl-dxf-btn" class="btn-primary" type="button">AutoCAD / Revit .DXF</button>
+                <button id="dl-svg-btn" class="btn-secondary" type="button">Layered .SVG</button>
+                <button id="dl-drawing-png-btn" class="btn-secondary" type="button">.PNG</button>
+                <button id="print-sheet-btn" class="btn-secondary" type="button">Print / PDF Sheet</button>
               </div>
             </div>
           </div>
@@ -250,7 +425,8 @@
             <p class="export-note" style="margin-top: 0;">Split the room into 4 registered full-canvas PNG layers: an inpainted empty architectural shell plus 3 transparent furniture/lighting/decor layers for Photoshop, Figma, or layer swapping.</p>
             <div class="studio-controls">
               <button id="decompose-layers-btn" class="btn-primary" type="button">Split Room into 4 RGBA Layers</button>
-              <button id="dl-composite-btn" class="btn-secondary" type="button" disabled>↧ Download Visible Composite</button>
+              <button id="dl-composite-btn" class="btn-secondary" type="button" disabled>Download Visible Composite</button>
+              <button id="dl-layered-pack-btn" class="btn-secondary" type="button" disabled>Export Layered Pack</button>
             </div>
             <div id="layers-composite-wrap" class="studio-preview-wrap" hidden>
               <div class="studio-preview-frame checker">
@@ -275,13 +451,13 @@
             <div id="studio-3d-wrap" class="studio-preview-wrap" hidden>
               <room-3d-viewer id="room-3d-viewer"></room-3d-viewer>
               <div class="studio-export-row">
-                <button type="button" class="btn-primary" data-export-3d="blender-kit" disabled>🧊 Full Blender → Revit/CAD Kit</button>
-                <button type="button" class="btn-secondary" data-export-3d="blender-script" disabled>🐍 Blender .PY</button>
-                <button type="button" class="btn-secondary" data-export-3d="glb" disabled>↧ .GLB (glTF 2.0)</button>
-                <button type="button" class="btn-secondary" data-export-3d="obj" disabled>↧ .OBJ + .MTL</button>
-                <button type="button" class="btn-secondary" data-export-3d="ply" disabled>↧ .PLY Cloud</button>
-                <button type="button" class="btn-secondary" data-export-3d="depth" disabled>↧ Depth PNG</button>
-                <button type="button" class="btn-secondary" data-export-3d="normals" disabled>↧ Normals PNG</button>
+                <button type="button" class="btn-primary" data-export-3d="blender-kit" disabled>Full Blender → Revit/CAD Kit</button>
+                <button type="button" class="btn-secondary" data-export-3d="blender-script" disabled>Blender .PY</button>
+                <button type="button" class="btn-secondary" data-export-3d="glb" disabled>.GLB (glTF 2.0)</button>
+                <button type="button" class="btn-secondary" data-export-3d="obj" disabled>.OBJ + .MTL</button>
+                <button type="button" class="btn-secondary" data-export-3d="ply" disabled>.PLY Cloud</button>
+                <button type="button" class="btn-secondary" data-export-3d="depth" disabled>Depth PNG</button>
+                <button type="button" class="btn-secondary" data-export-3d="normals" disabled>Normals PNG</button>
               </div>
               <p class="export-note">The Blender Kit downloads <code>build_room_in_blender.py</code> + <code>room_3d.obj/.mtl</code> + PBR maps. Run the script in Blender to build a metric-scaled room with Principled BSDF materials and call <code>export_for_revit_and_autocad()</code> for FBX / DXF / IFC.</p>
             </div>
@@ -295,7 +471,5 @@
       <span id="toast-message" class="toast-message"></span>
       <button id="toast-close" class="toast-close" type="button" aria-label="Dismiss">✕</button>
     </div>
-
-    <!-- Custom elements and side-effect modules are imported by js/main.js (single entry, no orphan code H4). -->
   </body>
 </html>

@@ -19,11 +19,11 @@ import { trackEvent } from "../analytics.js";
 // Run an edit against the current activeImage with the given prompt.
 // Guards against concurrent edits and a missing image. Returns true on success, false otherwise
 // (so the voice tool-call handler can report the outcome back to the Live agent).
-export async function runEdit(prompt) {
-  const { activeImage, editingInFlight, editingModel, thinkingLevel, referenceImages, selection, groundedEdits } =
+export async function runEdit(prompt, { source = "ui" } = {}) {
+  const { activeImage, editingInFlight, studioBusy, editingModel, thinkingLevel, referenceImages, selection, groundedEdits } =
     getState();
-  if (editingInFlight) {
-    console.warn("[editImage] edit already in flight — ignoring request.");
+  if (editingInFlight || studioBusy) {
+    console.warn("[editImage] edit or studio job already in flight — ignoring request.");
     return false;
   }
   if (!activeImage) {
@@ -36,7 +36,18 @@ export async function runEdit(prompt) {
     `[editImage] starting edit (model=${model}, thinking=${thinkingLevel}, grounded=${groundedEdits}):`,
     prompt
   );
-  setState({ editingInFlight: true, error: null });
+  const targetLabel = selection?.status === "active" ? selection.label : null;
+  setState({
+    editingInFlight: true,
+    canvasViewMode: "photo",
+    agentActivity: {
+      action: "editing",
+      label: targetLabel ? `Hard-masking ${targetLabel}…` : "Redesigning room…",
+      source,
+      ts: Date.now(),
+    },
+    error: null,
+  });
 
   // Attached reference items (Pass 6/11, up to 14) ride along with EVERY edit.
   const references = referenceImages.map((r) => r.image);
@@ -73,7 +84,7 @@ export async function runEdit(prompt) {
       grounding ? `(grounded: ${grounding.chunks.length} sources)` : ""
     );
     recordEdit(target ? `${target.label} — ${prompt}` : prompt, image, grounding);
-    setState({ editingInFlight: false, draftPreview: null });
+    setState({ editingInFlight: false, draftPreview: null, agentActivity: null });
     trackEvent("edit_completed", {
       model: editingModel,
       thinking_level: thinkingLevel,
@@ -86,7 +97,7 @@ export async function runEdit(prompt) {
     return true;
   } catch (err) {
     console.error("[editImage] edit failed:", err);
-    setState({ editingInFlight: false, draftPreview: null, error: err.message || String(err) });
+    setState({ editingInFlight: false, draftPreview: null, agentActivity: null, error: err.message || String(err) });
     return false;
   } finally {
     editSettled = true;

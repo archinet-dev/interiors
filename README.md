@@ -199,11 +199,29 @@ and Bun's automatic `.env` loading — no Node, no npm packages.
   Principled BSDF PBR material, matched camera, floor/ceiling guides, and `export_for_revit_and_autocad()`
   helpers for `.fbx`, `.dxf`, and Bonsai `.ifc`).
 
-**All thirteen passes complete.** The app: capture/upload a room → talk to a Gemini 4 Live AI with
-Proactive Video → tap any object for pixel-locked hard-masked edits or transparent RGBA cutouts →
-attach up to 14 reference photos → review persisted history (undo/redo/branch) → compare before/after →
-upscale up to 8K → open **📐 Studio** for AutoCAD/Revit `.dxf` + layered `.svg` architectural drawings,
-4-layer RGBA decomposition, interactive 3D relighting/orbit, and `.glb`/`.obj`/Blender → Revit/CAD kits.
+### Pass 14 — Responsive Architectural Workbench, Live Layering Prompt & Agent UI Choreography ✅
+- **Mobile-first + Desktop Workbench (`:has()` + `@container`):** preserves the single-column mobile
+  experience (`< 960px`) while progressively enhancing large tablets & desktops (`>= 960px`) into a
+  full-viewport two-column **Architectural Workbench** — edge-to-edge **Hero Stage** on the left and
+  a docked **Studio Inspector** (`Design · Layers · CAD & 3D`) on the right — with `@starting-style` +
+  `transition-behavior: allow-discrete` top-layer animations, consistent inline SVG iconography, and
+  dark-mode calibrated `--on-accent` contrast tokens.
+- **Desktop Layering Prompt & 3D Exploded Layer Stack:** wide screens automatically ask whether to
+  split the loaded room into 4 editable RGBA PNG layers via Nano Banana 3. Once split, toggle or
+  **Solo** layers live on the main Hero Stage in **Live Composite** or interactive **CSS 3D Isometric
+  Exploded Stack** view, and download individual PNGs, visible composite PNG, or a full **Layered Pack
+  (PNGs + `layers-manifest.json`)**.
+- **Live Agent UI Choreography & Studio Voice Tools:** Gemini 4 Live gains `decomposeLayers`,
+  `generateDrawing`, `generate3dModel`, and `extractCutout` tools alongside `editImage`. Active voice
+  and UI operations animate the stage with a hairline scan sweep, floating Agent Action HUD, 5-bar
+  live voice waveform, and docked CAD/3D card focus highlights (respecting `prefers-reduced-motion`).
+
+**All fourteen passes complete.** The app: capture/upload a room → talk to a Gemini 4 Live AI with
+Proactive Video and full Studio tools → tap any object for pixel-locked hard-masked edits or
+transparent RGBA cutouts → split the room into 4 interactive RGBA layers (live composite + 3D
+exploded stack + layered pack export) → attach up to 14 reference photos → review persisted history
+(undo/redo/branch) → compare before/after → upscale up to 8K → draft AutoCAD/Revit `.dxf` + layered
+`.svg` drawings, inspect interactive 3D relighting/orbit, and export `.glb`/`.obj`/Blender → Revit/CAD kits.
 
 ### Known manual-verification items
 Real camera capture, live mic/speaker audio, reduced-motion under OS emulation, and Lighthouse

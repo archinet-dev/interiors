@@ -1,61 +1,66 @@
-/* styles.css — Pass 0 minimal, centered, responsive layout.
-   Design tokens come from DESIGN_TOKENS.md (extracted from the wireframes). The wireframe
-   palette is a neutral "paper" scaffold; richer oklch theming + light/dark arrive in Pass 5.
-   Only the tokens Pass 0 actually uses are defined here (the system grows per pass). */
+/* styles.css — Space Makeover Visualizer (Passes 0–14).
+   Mobile-first architectural design system with progressive enhancement on large tablets & desktops
+   into a full-viewport Architectural Workbench using CSS Container Queries, :has(), @starting-style,
+   light-dark() oklch tokens, View Transitions, and CSS 3D exploded RGBA layer stacks. */
 
 :root {
-  /* Both themes in one var-swap via light-dark(): each token gives (light, dark).
-     color-scheme decides which side is used; it follows the OS by default, and the manual
-     toggle overrides it by setting color-scheme on [data-theme] below. */
   color-scheme: light dark;
 
-  /* Surfaces */
-  --bg: light-dark(#e8e8e4, #19191b); /* page background */
-  --frame: light-dark(#ffffff, #242528); /* card / panel surface */
+  /* Surfaces — warm architectural drafting paper & cool-warm studio rail */
+  --bg: light-dark(#ecece8, #141517);
+  --surface-rail: light-dark(#f5f5f2, #1b1c20);
+  --frame: light-dark(#ffffff, #222429);
 
   /* Text */
-  --ink: light-dark(#2c2c29, #ececea); /* primary text */
-  --soft: light-dark(#76766f, #9b9b94); /* secondary / muted text */
+  --ink: light-dark(#22221f, #eeeeec);
+  --soft: light-dark(#64645e, #9c9ca4);
 
   /* Borders */
-  --line: light-dark(#d4d4cf, #3a3a3e); /* hairline borders */
-  --line2: light-dark(#a0a09a, #56565c); /* stronger border (interactive) */
-  --dash: light-dark(#b7b7b1, #46464b); /* dashed border for capture/placeholder */
+  --line: light-dark(#d8d8d2, #32353d);
+  --line2: light-dark(#a4a49c, #4c505b);
+  --dash: light-dark(#b7b7b1, #464952);
 
-  /* Accent (primary action) — brighter in dark for contrast */
-  --accent: light-dark(oklch(0.55 0.12 250), oklch(0.72 0.12 250));
-  --accent-fill: light-dark(oklch(0.955 0.022 250), oklch(0.34 0.05 250));
-  /* Tap-to-select (Pass 8): selection is a verb — it never shares a hue with the agent (blue). */
-  --select: light-dark(oklch(0.55 0.13 165), oklch(0.78 0.13 165));
-  --select-fill: light-dark(oklch(0.55 0.13 165 / 0.14), oklch(0.78 0.13 165 / 0.18));
-  /* Real matches (Pass 9): commerce is a noun — it never shares a hue with selection or agent. */
-  --real: light-dark(oklch(0.55 0.09 70), oklch(0.75 0.09 70));
-  --real-fill: light-dark(oklch(0.55 0.09 70 / 0.12), oklch(0.75 0.09 70 / 0.16));
+  /* Semantic Accents — calibrated in oklch() for ≥4.5:1 contrast in both themes */
+  --accent: light-dark(oklch(0.50 0.14 252), oklch(0.74 0.13 250));
+  --on-accent: light-dark(#ffffff, #0f1117);
+  --accent-fill: light-dark(oklch(0.955 0.024 250), oklch(0.30 0.06 250));
+  --select: light-dark(oklch(0.49 0.13 165), oklch(0.77 0.13 165));
+  --select-fill: light-dark(oklch(0.52 0.13 165 / 0.13), oklch(0.77 0.13 165 / 0.18));
+  --real: light-dark(oklch(0.50 0.10 68), oklch(0.76 0.10 70));
+  --real-fill: light-dark(oklch(0.54 0.10 68 / 0.12), oklch(0.76 0.10 70 / 0.16));
+  --bad: light-dark(oklch(0.52 0.18 25), oklch(0.72 0.17 25));
 
-  /* State */
-  --bad: light-dark(oklch(0.55 0.17 25), oklch(0.7 0.17 25)); /* error */
+  /* Elevation — directional offset + soft blur (never zero-offset halos) */
+  --shadow-card: light-dark(0 2px 10px rgb(24 24 22 / 0.06), 0 4px 16px rgb(0 0 0 / 0.34));
+  --shadow-stage: light-dark(0 12px 32px rgb(24 24 22 / 0.10), 0 18px 44px rgb(0 0 0 / 0.48));
+  --shadow-float: light-dark(0 18px 48px rgb(24 24 22 / 0.18), 0 22px 56px rgb(0 0 0 / 0.62));
 
-  /* Type + shape */
+  /* Type, motion & shape */
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --radius-card: 14px;
-  --radius-btn: 8px;
+  --radius-btn: 9px;
+
+  accent-color: var(--accent);
+  caret-color: var(--accent);
 }
 
-/* Manual theme override — forces one side of every light-dark() token. */
-[data-theme="light"] {
-  color-scheme: light;
-}
-[data-theme="dark"] {
-  color-scheme: dark;
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+
+::selection {
+  background: color-mix(in oklch, var(--accent) 26%, transparent);
+  color: var(--ink);
 }
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line2) transparent;
 }
 
-/* Ensure the hidden attribute wins over component display rules, while preserving
-   hidden="until-found" (content-visibility: hidden) for find-in-page tab panels (modern-web-guidance: tabs). */
+/* Preserve hidden="until-found" (content-visibility: hidden) for find-in-page tab panels */
 [hidden]:not([hidden="until-found" i]) {
   display: none !important;
 }
@@ -76,83 +81,398 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 24px;
-  padding: 40px 20px 80px;
+  gap: 20px;
+  padding: 24px 16px 72px;
 }
 
+/* Consistent crisp inline SVG icon geometry */
+.ui-icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* --- Header (adapts cleanly via :has() into a compact studio command bar when a photo is active) --- */
 .app-header {
+  width: 100%;
+  max-width: 560px;
   text-align: center;
-  max-width: 520px;
 }
-
-.eyebrow {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+.header-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.brand-icon {
+  width: 18px;
+  height: 18px;
   color: var(--accent);
-  margin: 0 0 8px;
+  flex: 0 0 auto;
 }
-
-.app-header h1 {
+.header-model-pill {
+  font: 600 11.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  background: var(--accent-fill);
+  border: 1px solid color-mix(in oklch, var(--accent) 40%, var(--line));
+  border-radius: 999px;
+  padding: 6px 11px;
+  white-space: nowrap;
+}
+@media (max-width: 639px) {
+  .header-model-pill {
+    display: none;
+  }
+}
+/* Collapse intro marketing headline once a room photo is loaded on any viewport (:has()) */
+body:has(.workspace #hero-stage:not([hidden])) .header-intro {
+  display: none;
+}
+body:has(.workspace #hero-stage:not([hidden])) .header-controls {
+  margin-bottom: 0;
+}
+.header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.header-intro h1 {
   font-size: 24px;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+  text-wrap: balance;
   margin: 0 0 8px;
 }
-
 .lede {
   color: var(--soft);
-  font-size: 13px;
-  margin: 0;
+  font-size: 13.5px;
+  max-width: 52ch;
+  margin: 0 auto;
 }
 
-/* Mobile-first workspace: a vertical stack, centered. */
+.help-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 18px;
+  border: 1.5px solid var(--line2);
+  background: var(--frame);
+  color: var(--ink);
+  font: 600 12.5px/1 var(--font-sans);
+  text-decoration: none;
+  flex: 0 0 auto;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+.help-link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.theme-toggle {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line2);
+  background: var(--frame);
+  font-size: 15px;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: border-color 0.16s ease;
+}
+.theme-toggle:hover {
+  border-color: var(--accent);
+}
+
+/* --- Mobile-First Workspace --- */
 .workspace {
+  container-type: inline-size;
+  container-name: workspace;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 18px;
   width: 100%;
-  max-width: 300px; /* mobile canvas width from the wireframe */
+  max-width: 340px;
 }
 
-/* Desktop expands the canvas (per the wireframe's "Mobile 300px · Desktop 980px"). */
-@media (min-width: 768px) {
+@media (min-width: 560px) {
   .workspace {
     max-width: 560px;
   }
 }
 
+.hero-stage,
+.studio-inspector {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.hero-stage {
+  container-type: inline-size;
+  container-name: stage;
+}
+.studio-inspector {
+  container-type: inline-size;
+  container-name: inspector;
+}
+
+/* --- Topbar --- */
+.topbar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.topbar-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Canvas view mode segmented control (Photo / Layers / 3D Stack) */
+.stage-mode-group {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-btn);
+  border: 1.5px solid var(--line);
+  background: var(--surface-rail);
+  gap: 2px;
+}
+.stage-mode-btn {
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--soft);
+  font: 600 12px/1 var(--font-sans);
+  padding: 7px 11px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+.stage-mode-btn[aria-pressed="true"] {
+  background: var(--frame);
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
+}
+
+/* --- Primary Room Canvas & Live Agent Choreography --- */
 .image-card {
+  position: relative;
   margin: 0;
   width: 100%;
   background: var(--frame);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   overflow: hidden;
-  aspect-ratio: 1408 / 768; /* match the sample photo to avoid layout shift */
+  aspect-ratio: 1408 / 768;
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.22s var(--ease-out-expo), box-shadow 0.25s var(--ease-out-expo);
 }
-
-/* Wrapper carries the zoom/pan transform so image + selection overlay move as one (Pass 8). */
+.image-card[data-busy="true"] {
+  border-color: var(--accent);
+}
+.image-card[data-view-mode="exploded"] {
+  aspect-ratio: auto;
+  min-height: 360px;
+}
 .canvas-wrap {
   position: relative;
   width: 100%;
   height: 100%;
 }
-
 #room-image {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* Distinct name so the active image animates as its own element under View Transitions. */
   view-transition-name: room-image;
 }
 
-/* Tap-to-select outline (Pass 8). Sized/positioned by selectionOverlay.js to the visible
-   picture (object-fit: cover crops the element box). */
+/* On-canvas live RGBA layer composite & 3D Exploded Layer Stack (Pass 14) */
+.canvas-layers-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.canvas-layers-wrap canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.canvas-exploded-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background:
+    radial-gradient(circle at 50% 35%, color-mix(in oklch, var(--accent) 12%, var(--surface-rail)), var(--bg));
+  overflow: hidden;
+}
+.exploded-stack {
+  position: relative;
+  width: min(74%, 520px);
+  aspect-ratio: 16 / 10;
+  transform-style: preserve-3d;
+  perspective: 1300px;
+  transform: rotateX(50deg) rotateZ(-26deg) scale(0.84);
+  transition: transform 0.55s var(--ease-out-expo);
+}
+.exploded-plane {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in oklch, var(--accent) 45%, var(--line));
+  background: color-mix(in oklch, var(--frame) 36%, transparent);
+  box-shadow: 0 14px 28px rgb(0 0 0 / 0.22);
+  transform: translateZ(calc(var(--layer-i, 0) * 44px - 54px));
+  transition: transform 0.35s var(--ease-out-expo), opacity 0.25s ease, border-color 0.2s ease;
+  cursor: pointer;
+}
+.exploded-plane[data-hidden-layer="true"] {
+  opacity: 0.14;
+  border-style: dashed;
+}
+.exploded-plane:hover {
+  border-color: var(--accent);
+  transform: translateZ(calc(var(--layer-i, 0) * 44px - 42px));
+}
+.exploded-plane img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: 9px;
+}
+.exploded-tag {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  font: 600 11px/1 var(--font-mono);
+  background: color-mix(in oklch, var(--frame) 92%, transparent);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.exploded-caption {
+  position: absolute;
+  bottom: 12px;
+  margin: 0;
+  font: 600 11.5px/1.45 var(--font-mono);
+  color: var(--soft);
+  background: color-mix(in oklch, var(--frame) 88%, transparent);
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+}
+
+/* Hairline architectural scan sweep while AI is actively editing/generating */
+.scan-beam {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklch, var(--accent) 16%, transparent) 47%,
+    color-mix(in oklch, var(--accent) 65%, white) 50%,
+    color-mix(in oklch, var(--accent) 16%, transparent) 53%,
+    transparent 100%
+  );
+  background-size: 220% 100%;
+  animation: scan-sweep 1.8s var(--ease-out-expo) infinite;
+}
+@keyframes scan-sweep {
+  from { background-position: 140% 0; }
+  to { background-position: -80% 0; }
+}
+
+/* Live Agent / AI Activity HUD Pill */
+.agent-hud {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklch, var(--accent) 55%, var(--line));
+  background: color-mix(in oklch, var(--frame) 92%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--ink);
+  font: 600 12px/1 var(--font-sans);
+  box-shadow: var(--shadow-card);
+  opacity: 1;
+  translate: 0 0;
+  transition: opacity 0.22s var(--ease-out-expo), translate 0.22s var(--ease-out-expo), display 0.22s;
+  transition-behavior: allow-discrete;
+}
+@starting-style {
+  .agent-hud {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .agent-hud {
+      translate: 0 8px;
+    }
+  }
+}
+.agent-hud-spinner {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 42 18;
+  animation: hud-spin 0.9s linear infinite;
+  flex: 0 0 auto;
+}
+@keyframes hud-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Tap-to-select outline (Pass 8) */
 #selection-overlay {
   position: absolute;
   pointer-events: none;
@@ -162,7 +482,6 @@ body {
   fill: var(--select-fill);
   stroke: var(--select);
   stroke-width: 3;
-  /* Non-scaling keeps the outline crisp at any zoom and any viewBox stretch. */
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
   stroke-dasharray: 8 5;
@@ -172,7 +491,7 @@ body {
   @keyframes select-ants { to { stroke-dashoffset: -26; } }
 }
 
-/* Draft badge (Pass 9): shown over the photo while a Lite draft previews in place. */
+/* Draft badge (Pass 9) */
 .draft-badge {
   position: absolute;
   left: 12px;
@@ -187,7 +506,346 @@ body {
   padding: 7px 11px;
 }
 
-/* Real matches rail (Pass 9). */
+/* Selection status bar */
+.selection-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--soft);
+  min-height: 26px;
+}
+.selection-bar.active { color: var(--select); font-weight: 600; }
+.selection-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.selection-action {
+  font: 600 11.5px/1 var(--font-sans);
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in oklch, var(--select) 60%, var(--line));
+  background: var(--frame);
+  color: var(--select);
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+.selection-action:hover:not(:disabled) {
+  background: var(--select-fill);
+}
+.selection-action:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.selection-clear {
+  font: 600 11px/1 var(--font-sans);
+  color: var(--select);
+  background: var(--select-fill);
+  border: 1px solid var(--select);
+  border-radius: 999px;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+}
+
+/* Action row */
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+#capture,
+#voice,
+#history,
+#compare-view,
+#suggestions,
+#references,
+#directions {
+  width: 100%;
+}
+
+/* --- Desktop Layering Prompt Banner (Pass 14) --- */
+.layer-prompt-banner {
+  width: 100%;
+  display: none; /* progressively revealed on large tablet/desktop below */
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-card);
+  border: 1.5px solid color-mix(in oklch, var(--accent) 42%, var(--line));
+  background: color-mix(in oklch, var(--accent-fill) 55%, var(--frame));
+  box-shadow: var(--shadow-card);
+  opacity: 1;
+  translate: 0 0;
+  transition: opacity 0.28s var(--ease-out-expo), translate 0.28s var(--ease-out-expo);
+}
+@starting-style {
+  .layer-prompt-banner {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .layer-prompt-banner {
+      translate: 0 -8px;
+    }
+  }
+}
+.lpb-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.lpb-icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.lpb-title {
+  margin: 0 0 3px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.lpb-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--soft);
+}
+.lpb-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lpb-btn {
+  padding: 8px 13px;
+  font-size: 12.5px;
+}
+
+/* --- Docked Inspector Tabs (shown on wide screens; mobile keeps Design panel directly visible) --- */
+.inspector-tablist {
+  display: none;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+  gap: 4px;
+  overflow-x: auto;
+  scroll-snap-type: inline proximity;
+}
+.inspector-tab {
+  position: relative;
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: var(--soft);
+  font: 600 12.5px/1.2 var(--font-sans);
+  padding: 10px 10px;
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: color 0.16s ease;
+}
+.inspector-tab[aria-selected="true"] {
+  color: var(--accent);
+}
+.inspector-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 2.5px solid var(--accent);
+}
+.tab-badge {
+  font: 600 11px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--accent-fill);
+  color: var(--accent);
+}
+.inspector-panel {
+  width: 100%;
+}
+.inspector-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 2px;
+}
+
+/* Docked Layers & CAD/3D cards inside the Inspector */
+.dock-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px dashed var(--dash);
+  border-radius: var(--radius-card);
+  background: var(--frame);
+}
+.dock-empty-title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.dock-empty-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--soft);
+}
+.dock-layers-active {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dock-toolbar,
+.dock-export-actions,
+.dock-quick-row,
+.dock-ready-btns {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.dock-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--frame);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.dock-card[data-agent-focus="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 4px 18px color-mix(in oklch, var(--accent) 18%, transparent);
+}
+.dock-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dock-card-head h2,
+.dock-card-head h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.dock-tag {
+  font: 600 11px/1 var(--font-mono);
+  color: var(--accent);
+  background: var(--accent-fill);
+  padding: 4px 7px;
+  border-radius: 6px;
+}
+.dock-card-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--soft);
+}
+.dock-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.dock-ready-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.dock-ready-label {
+  font: 600 12px/1.2 var(--font-sans);
+  color: var(--select);
+}
+.compact-btn {
+  padding: 8px 11px;
+  font-size: 12px;
+}
+.compact-btn[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent);
+}
+
+/* --- Chips, Directions, Real Matches --- */
+.chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.chip {
+  font: 600 12px/1 var(--font-sans);
+  color: var(--accent);
+  background: var(--frame);
+  border: 1.5px solid var(--accent);
+  border-radius: 20px;
+  padding: 9px 14px;
+  cursor: pointer;
+  transition: filter 0.15s ease, background-color 0.15s ease;
+}
+.chip:hover:not(:disabled) {
+  background: var(--accent-fill);
+}
+.chip:disabled { opacity: 0.5; cursor: default; }
+
+.directions { display: none; }
+.dir-intro {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--soft);
+}
+.dir-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+/* Container query: adapt direction cards to their OWN container width */
+@container inspector (min-width: 460px) {
+  .dir-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.direction {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--frame);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+.direction:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in oklch, var(--accent-fill) 35%, var(--frame));
+}
+.direction:disabled { opacity: 0.5; cursor: default; }
+.dir-title { font: 600 13px/1.2 var(--font-sans); }
+.dir-desc { font-size: 12px; color: var(--soft); }
+
+@media (min-width: 768px) {
+  #suggestions { display: none; }
+  #directions:not([hidden]) { display: block; }
+}
+
 .real-matches {
   width: 100%;
   background: var(--frame);
@@ -205,11 +863,7 @@ body {
   text-transform: uppercase;
   color: var(--real);
 }
-.rm-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
+.rm-links { display: flex; flex-wrap: wrap; gap: 7px; }
 .rm-link {
   font: 500 12.5px/1 var(--font-sans);
   color: var(--real);
@@ -226,136 +880,6 @@ body {
 .rm-link:hover { filter: brightness(0.96); }
 .rm-suggestions { overflow-x: auto; }
 
-/* Selection status bar (Pass 8): hint → identifying → selected chip. */
-.selection-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: 12.5px;
-  color: var(--soft);
-  margin-top: 8px;
-  min-height: 24px;
-}
-.selection-bar.active { color: var(--select); font-weight: 600; }
-.selection-clear {
-  font: 600 11px/1 var(--font-sans);
-  color: var(--select);
-  background: var(--select-fill);
-  border: 1px solid var(--select);
-  border-radius: 999px;
-  width: 22px;
-  height: 22px;
-  cursor: pointer;
-}
-
-/* Action row under the photo. */
-.actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-#capture,
-#voice,
-#history,
-#compare-view,
-#topbar,
-#suggestions,
-#references,
-#directions {
-  width: 100%;
-}
-
-/* Top bar (Compare / Download / Share / Settings) — compact, wraps, never covers the canvas. */
-.topbar {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-/* Suggestion chips — pill-shaped quick edits. */
-.chips {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.chip {
-  font: 600 12px/1 var(--font-sans);
-  color: var(--accent);
-  background: var(--frame);
-  border: 1.5px solid var(--accent);
-  border-radius: 20px;
-  padding: 9px 14px;
-  cursor: pointer;
-  transition: filter 0.15s ease;
-}
-.chip:hover:not(:disabled) {
-  filter: brightness(0.97);
-}
-.chip:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* Direction cards (wireframe §K3) — desktop-only richer opener; mobile uses the chips instead. */
-.directions {
-  display: none;
-}
-.dir-intro {
-  margin: 0 0 10px;
-  font-size: 13px;
-  color: var(--soft);
-  text-align: center;
-}
-.dir-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-.direction {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  text-align: left;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--frame);
-  color: var(--ink);
-  cursor: pointer;
-  transition: border-color 0.15s ease, filter 0.15s ease;
-}
-.direction:hover:not(:disabled) {
-  border-color: var(--accent);
-  filter: brightness(0.99);
-}
-.direction:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.dir-title {
-  font: 600 13px/1.2 var(--font-sans);
-}
-.dir-desc {
-  font-size: 12px;
-  color: var(--soft);
-}
-
-/* On wide viewports show the direction cards and hide the compact chips. */
-@media (min-width: 768px) {
-  #suggestions {
-    display: none;
-  }
-  #directions:not([hidden]) {
-    display: block;
-  }
-}
-
-/* Pro-render hint. */
 .pro-hint {
   margin: 0;
   font-size: 12px;
@@ -363,20 +887,148 @@ body {
   text-align: center;
 }
 
-/* Settings popover (Popover API). */
+/* --- PROGRESSIVE ENHANCEMENT: FULL-VIEWPORT ARCHITECTURAL WORKBENCH (>= 960px) --- */
+@media (min-width: 960px) {
+  /* Collapse header cleanly into a sleek single-row Studio bar once a photo is loaded (:has()) */
+  body:has(.workspace #hero-stage:not([hidden])) {
+    padding: 14px 24px 28px;
+    gap: 14px;
+  }
+  body:has(.workspace #hero-stage:not([hidden])) .app-header {
+    max-width: min(96dvw, 1560px);
+    text-align: left;
+  }
+  body:has(.workspace #hero-stage:not([hidden])) .header-controls {
+    margin-bottom: 0;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  body:has(.workspace #hero-stage:not([hidden])) .header-intro {
+    display: none;
+  }
+
+  /* Transform single-column workspace into a 2-column Architectural Workbench via :has() */
+  .workspace:has(#hero-stage:not([hidden])) {
+    max-width: min(96dvw, 1560px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(350px, 29vw, 430px);
+    align-items: start;
+    gap: 22px;
+  }
+
+  .workspace:has(#hero-stage:not([hidden])) .hero-stage {
+    position: sticky;
+    top: 14px;
+    align-items: stretch;
+  }
+
+  /* Large, museum-grade hero room canvas commanding desktop screen real estate without letterboxing */
+  .workspace:has(#hero-stage:not([hidden])) .image-card,
+  .workspace:has(#hero-stage:not([hidden])) #compare-view {
+    aspect-ratio: 1408 / 768;
+    height: auto;
+    max-height: min(640px, calc(100dvh - 280px));
+    box-shadow: var(--shadow-stage);
+    --ba-height: 100%;
+    --ba-max-height: min(640px, calc(100dvh - 280px));
+    --ba-fit: contain;
+  }
+  .workspace:has(#hero-stage:not([hidden])) .image-card[data-view-mode="exploded"] {
+    aspect-ratio: auto;
+    height: clamp(460px, calc(100dvh - 280px), 660px);
+  }
+  .workspace:has(#hero-stage:not([hidden])) #room-image {
+    object-fit: contain;
+    background: light-dark(#e3e3de, #0e0f12);
+  }
+
+  /* Docked right-hand Architectural Studio Inspector */
+  .workspace:has(#hero-stage:not([hidden])) .studio-inspector {
+    align-items: stretch;
+    padding: 14px;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: var(--surface-rail);
+    box-shadow: var(--shadow-card);
+    max-height: calc(100dvh - 90px);
+    overflow-y: auto;
+  }
+
+  /* Reveal desktop Layering Prompt & Docked Inspector Tabs on wide screens */
+  .layer-prompt-banner:not([hidden]) {
+    display: flex;
+  }
+  .inspector-tablist {
+    display: flex;
+  }
+  .selection-bar {
+    justify-content: space-between;
+    padding: 0 2px;
+  }
+  .actions {
+    justify-content: flex-start;
+  }
+  .pro-hint {
+    text-align: left;
+  }
+}
+
+/* --- Top-Layer Animations (@starting-style + allow-discrete + overlay) --- */
+dialog,
+[popover] {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: var(--ease-out-expo);
+  transition-behavior: allow-discrete;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog,
+  [popover] {
+    transform: translateY(6px) scale(0.97);
+  }
+}
+:is(dialog[open], [popover]:popover-open):where(:not([data-closing])) {
+  opacity: 1;
+  @starting-style { opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+    @starting-style { transform: translateY(6px) scale(0.97); }
+  }
+}
+dialog::backdrop {
+  background-color: rgb(0 0 0 / 0);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: var(--ease-out-expo);
+  transition-behavior: allow-discrete;
+}
+dialog[open]:not([data-closing])::backdrop {
+  background-color: light-dark(rgb(28 28 24 / 0.42), rgb(0 0 0 / 0.62));
+  backdrop-filter: blur(3px);
+  @starting-style { background-color: rgb(0 0 0 / 0); }
+}
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+/* --- Settings Popover & Export Dialog --- */
 .settings-panel {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 16px;
-  max-width: 320px;
+  max-width: 330px;
   background: var(--frame);
   color: var(--ink);
   font-size: 13px;
+  box-shadow: var(--shadow-float);
 }
 .settings-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
-  margin: 0 0 12px;
+  margin: 0 0 10px;
 }
 .model-opt {
   display: flex;
@@ -385,49 +1037,23 @@ body {
   padding: 8px 0;
   cursor: pointer;
 }
-.model-opt + .model-opt {
-  border-top: 1px solid var(--line);
-}
+.model-opt + .model-opt { border-top: 1px solid var(--line); }
 
-/* Export dialog (Pass 7) — native <dialog>; same surface language as the settings panel. */
 .export-dialog {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 20px;
-  width: min(92vw, 380px);
+  width: min(92vw, 400px);
   background: var(--frame);
   color: var(--ink);
   font-size: 13px;
+  box-shadow: var(--shadow-float);
 }
-.export-dialog::backdrop {
-  background: light-dark(rgb(44 44 41 / 0.35), rgb(0 0 0 / 0.55));
-}
-.export-group {
-  border: 0;
-  padding: 0;
-  margin: 0 0 14px;
-}
-.export-group legend {
-  font-weight: 700;
-  padding: 0 0 6px;
-}
-.export-ratios {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-/* Radios styled as toggle chips; the input stays in the a11y tree (visually reduced, not display:none). */
-.ratio-opt {
-  position: relative;
-  cursor: pointer;
-}
-.ratio-opt input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  margin: 0;
-  cursor: pointer;
-}
+.export-group { border: 0; padding: 0; margin: 0 0 14px; }
+.export-group legend { font-weight: 700; padding: 0 0 6px; }
+.export-ratios { display: flex; flex-wrap: wrap; gap: 6px; }
+.ratio-opt { position: relative; cursor: pointer; }
+.ratio-opt input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .ratio-opt span {
   display: inline-block;
   padding: 7px 12px;
@@ -435,84 +1061,59 @@ body {
   border-radius: var(--radius-btn);
   background: var(--frame);
   font-weight: 600;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
-.ratio-opt input:checked + span {
+.ratio-opt:has(input:checked) span {
   color: var(--accent);
   background: var(--accent-fill);
   border-color: var(--accent);
 }
-.ratio-opt input:focus-visible + span {
+.ratio-opt input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ratio-opt input:disabled + span { opacity: 0.5; }
+.export-note { margin: 8px 0 0; color: var(--soft); font-size: 12px; }
+.export-keep { display: flex; gap: 8px; align-items: center; padding: 2px 0 14px; cursor: pointer; }
+.export-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* --- Buttons --- */
+.btn-primary,
+.btn-secondary {
+  font: 600 13px/1 var(--font-sans);
+  border-radius: var(--radius-btn);
+  padding: 10px 15px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, filter 0.15s ease;
+}
+.btn-primary {
+  color: var(--accent);
+  background: var(--accent-fill);
+  border: 1.5px solid var(--accent);
+}
+.btn-secondary {
+  color: var(--ink);
+  background: var(--frame);
+  border: 1.5px solid var(--line2);
+}
+.btn-primary:hover:not(:disabled) { filter: brightness(0.96); }
+.btn-secondary:hover:not(:disabled) { border-color: var(--accent); }
+.btn-primary:disabled,
+.btn-secondary:disabled { cursor: progress; opacity: 0.6; }
+
+:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.ratio-opt input:disabled + span {
-  opacity: 0.5;
-}
-.export-note {
-  margin: 8px 0 0;
-  color: var(--soft);
-  font-size: 12px;
-}
-.export-keep {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 2px 0 14px;
-  cursor: pointer;
-}
-.export-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
 
-/* Modal dialog scroll containment (modern-web-guidance: dialog). */
-dialog:modal {
-  overscroll-behavior: contain;
-}
-dialog::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-
-/* Pass 11: Selection bar cutout actions */
-.selection-actions {
-  display: inline-flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.selection-action {
-  font: 600 11.5px/1 var(--font-sans);
-  padding: 5px 9px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in oklch, var(--select) 60%, var(--line));
-  background: var(--frame);
-  color: var(--select);
-  cursor: pointer;
-}
-.selection-action:hover:not(:disabled) {
-  background: var(--select-fill);
-}
-.selection-action:disabled {
-  opacity: 0.55;
-  cursor: progress;
-}
-
-/* Passes 12 & 13: Architectural & 3D Studio modal dialog + accessible tabs */
+/* --- Studio Modal Dialog (Passes 12–14) --- */
 .studio-dialog {
-  width: min(94vw, 760px);
+  width: min(94vw, 860px);
   max-height: 90dvh;
-  padding: 18px 20px 20px;
+  padding: 20px 22px 22px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--frame);
   color: var(--ink);
-  box-shadow: 0 18px 48px rgb(0 0 0 / 0.28);
+  box-shadow: var(--shadow-float);
   overflow-y: auto;
-}
-.studio-dialog::backdrop {
-  background: rgb(0 0 0 / 0.45);
-  backdrop-filter: blur(2px);
 }
 .studio-header {
   display: flex;
@@ -521,15 +1122,8 @@ dialog::backdrop {
   gap: 12px;
   margin-bottom: 12px;
 }
-.studio-sub {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--soft);
-}
-.studio-close {
-  padding: 6px 10px;
-  flex: 0 0 auto;
-}
+.studio-sub { margin: 4px 0 0; font-size: 12.5px; color: var(--soft); }
+.studio-close { padding: 6px 10px; flex: 0 0 auto; }
 .studio-scale-row {
   display: flex;
   align-items: center;
@@ -540,20 +1134,20 @@ dialog::backdrop {
   color: var(--soft);
 }
 .studio-scale-input {
-  width: 72px;
-  padding: 5px 8px;
+  width: 74px;
+  padding: 6px 8px;
   border: 1.5px solid var(--line2);
   border-radius: 7px;
   background: var(--bg);
   color: var(--ink);
   font: 600 12.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .studio-scale-ft {
   font: 600 11.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--accent);
 }
-
-/* Single-row scrolling tablist (modern-web-guidance: tabs) */
 .studio-tablist {
   display: flex;
   overflow-x: auto;
@@ -573,17 +1167,13 @@ dialog::backdrop {
   padding: 10px 14px;
   cursor: pointer;
 }
-.studio-tab[aria-selected="true"] {
-  color: var(--accent);
-}
-/* Border underline on pseudo-element so selection stays visible in forced-colors mode (WCAG 1.4.1) */
+.studio-tab[aria-selected="true"] { color: var(--accent); }
 .studio-tab[aria-selected="true"]::after {
   content: "";
   position: absolute;
   inset: auto 0 0;
   border-block-end: 3px solid var(--accent);
 }
-/* Padding lives on the inner wrapper, NOT [role="tabpanel"], so hidden="until-found" renders no empty strip */
 .studio-panel-body {
   display: flex;
   flex-direction: column;
@@ -592,7 +1182,7 @@ dialog::backdrop {
 }
 .studio-status {
   margin: 0 0 10px;
-  padding: 8px 10px;
+  padding: 8px 11px;
   border-radius: 8px;
   background: var(--accent-fill);
   color: var(--accent);
@@ -629,26 +1219,19 @@ dialog::backdrop {
   color: var(--ink);
   font: 500 13px/1.2 var(--font-sans);
 }
-.studio-select.compact {
-  padding: 7px 8px;
-  font-size: 12px;
-}
-.studio-preview-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
+.studio-select.compact { padding: 7px 8px; font-size: 12px; }
+.studio-preview-wrap { display: flex; flex-direction: column; gap: 10px; }
 .studio-preview-frame {
   border: 1px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
   background: #ffffff;
-  max-height: 360px;
+  max-height: 400px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.studio-preview-frame.checker {
+.checker {
   background-image:
     linear-gradient(45deg, #d8d8d4 25%, transparent 25%),
     linear-gradient(-45deg, #d8d8d4 25%, transparent 25%),
@@ -661,139 +1244,60 @@ dialog::backdrop {
 .studio-preview-frame img,
 .studio-preview-frame canvas {
   max-width: 100%;
-  max-height: 360px;
+  max-height: 400px;
   width: auto;
   height: auto;
   display: block;
 }
-.studio-spec-summary {
-  margin: 0;
-  font-size: 12px;
-  color: var(--soft);
-}
-.studio-export-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-.layers-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.studio-spec-summary { margin: 0; font-size: 12.5px; color: var(--soft); }
+.studio-export-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* Layer list (shared between Studio modal & Docked Desktop Inspector) */
+.layers-list { display: flex; flex-direction: column; gap: 7px; }
 .layer-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
+  gap: 8px;
+  padding: 7px 9px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
+  border-radius: 9px;
+  background: var(--frame);
+  transition: border-color 0.16s ease, opacity 0.16s ease;
+}
+.layer-row:has(input:not(:checked)) {
+  opacity: 0.56;
+}
+.layer-row:has(input:checked) {
+  border-color: color-mix(in oklch, var(--accent) 35%, var(--line));
 }
 .layer-thumb {
-  width: 44px;
-  height: 32px;
+  width: 42px;
+  height: 30px;
   object-fit: cover;
   border-radius: 4px;
   border: 1px solid var(--line);
   background: #fff;
+  flex: 0 0 auto;
 }
 .layer-label {
   flex: 1;
-  font-size: 12.5px;
+  min-width: 0;
+  font-size: 12px;
   font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.layer-dl {
-  padding: 6px 10px;
-  font-size: 11.5px;
-}
-
-.btn-primary,
-.btn-secondary {
-  font: 600 13px/1 var(--font-sans);
-  border-radius: var(--radius-btn);
-  padding: 11px 18px;
-  cursor: pointer;
-  transition: filter 0.15s ease;
-}
-
-.btn-primary {
-  color: var(--accent);
-  background: var(--accent-fill);
-  border: 1.5px solid var(--accent);
-}
-
-.btn-secondary {
-  color: var(--ink);
-  background: var(--frame);
-  border: 1.5px solid var(--line2);
-}
-
-.btn-primary:hover:not(:disabled),
-.btn-secondary:hover:not(:disabled) {
-  filter: brightness(0.97);
-}
-
-.btn-primary:disabled,
-.btn-secondary:disabled {
-  cursor: progress;
-  opacity: 0.7;
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* Theme toggle (top-right of the header). */
-.app-header {
-  position: relative;
-}
-/* Full-width control row at the top of the header: Guide (left), theme toggle (right). */
-.header-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-
-.theme-toggle {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  border: 1.5px solid var(--line2);
-  background: var(--frame);
-  font-size: 16px;
-  cursor: pointer;
+.layer-btn {
+  padding: 5px 8px;
+  font-size: 11px;
   flex: 0 0 auto;
 }
 
-/* Link to the user guide (mirrors the theme toggle). */
-.help-link {
-  display: inline-flex;
-  align-items: center;
-  height: 38px;
-  padding: 0 14px;
-  border-radius: 19px;
-  border: 1.5px solid var(--line2);
-  background: var(--frame);
-  color: var(--ink);
-  font: 600 13px/1 var(--font-sans);
-  text-decoration: none;
-  flex: 0 0 auto;
-}
-.help-link:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-/* Non-blocking error toast (Popover API). Positioned bottom-center; no backdrop. */
+/* --- Non-blocking Error Toast --- */
 .toast {
-  /* No `display` here on purpose: a closed [popover] must stay display:none (UA style).
-     Setting display on the base rule would override that and show an empty toast. */
   margin: 0 auto;
-  inset: auto 0 24px 0; /* bottom-center */
+  inset: auto 0 24px 0;
   width: max-content;
   max-width: min(92vw, 480px);
   gap: 12px;
@@ -804,19 +1308,10 @@ dialog::backdrop {
   color: var(--bad);
   background: color-mix(in oklch, var(--bad) 12%, var(--frame));
   font-size: 13px;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+  box-shadow: var(--shadow-float);
 }
-.toast:popover-open {
-  display: flex; /* only when actually open */
-  animation: toast-in 0.2s ease-out; /* respects reduced-motion sweep below */
-}
-@keyframes toast-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.toast-message {
-  flex: 1;
-}
+.toast:popover-open { display: flex; }
+.toast-message { flex: 1; }
 .toast-close {
   flex: 0 0 auto;
   border: none;
@@ -827,16 +1322,37 @@ dialog::backdrop {
   padding: 2px 4px;
 }
 
-/* Respect reduced-motion: drop the cross-fade and all decorative animation (meaning is carried
-   by the state change itself, not the motion). */
+/* --- Reduced Motion: shorten transitions & flatten 3D/sweep motion while preserving state feedback --- */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
   }
-  .toast:popover-open {
+  dialog,
+  [popover],
+  dialog::backdrop {
+    transition-duration: 0.1s !important;
+  }
+  .scan-beam {
+    display: none !important;
+  }
+  .agent-hud-spinner {
     animation: none !important;
+  }
+  .exploded-stack {
+    transform: none;
+    perspective: none;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    width: 92%;
+    aspect-ratio: auto;
+  }
+  .exploded-plane {
+    position: relative;
+    transform: none !important;
+    aspect-ratio: 16 / 10;
   }
   *,
   *::before,

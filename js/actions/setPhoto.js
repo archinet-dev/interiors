@@ -11,7 +11,18 @@ import { trackEvent } from "../analytics.js";
 // and seed the edit history with it as entry 0 (persisted to IndexedDB).
 export function setPhoto(blob) {
   console.log("[setPhoto] new source photo:", blob.type, blob.size, "bytes");
-  setState({ sourceImage: blob, error: null });
+  setState({
+    sourceImage: blob,
+    error: null,
+    layerPromptDismissed: false,
+    canvasViewMode: "photo",
+    inspectorTab: "design",
+    agentActivity: null,
+    studioDrawing: null,
+    studioLayers: [],
+    studio3d: null,
+    studioStatus: "",
+  });
   resetHistory(blob); // sets activeImage + history[0] + persists
   trackEvent("photo_added", {
     format: blob.type || "unknown",

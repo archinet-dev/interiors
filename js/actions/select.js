@@ -78,15 +78,24 @@ async function runLocate(what) {
 // Pass 11: Extract the currently selected object onto a true transparent RGBA PNG via
 // Nano Banana 3 native alpha transparency. Can either download the PNG or pin it straight
 // into the Reference Tray ("Your items") for reuse across redesigns.
-export async function cutoutSelection({ addToReferences = false } = {}) {
-  const { activeImage, selection, cutoutBusy, editingInFlight, thinkingLevel } = getState();
-  if (cutoutBusy || editingInFlight) return false;
+export async function cutoutSelection({ addToReferences = false, source = "ui" } = {}) {
+  const { activeImage, selection, cutoutBusy, editingInFlight, studioBusy, thinkingLevel } = getState();
+  if (cutoutBusy || editingInFlight || studioBusy) return false;
   if (!activeImage || selection?.status !== "active") {
     setState({ error: "Tap an object in the photo first to extract a transparent cutout." });
     return false;
   }
 
-  setState({ cutoutBusy: true, error: null });
+  setState({
+    cutoutBusy: true,
+    agentActivity: {
+      action: "cutout",
+      label: `Extracting transparent cutout of ${selection.label}…`,
+      source,
+      ts: Date.now(),
+    },
+    error: null,
+  });
   try {
     const pngBlob = await extractObjectCutout(activeImage, selection, { thinkingLevel, imageSize: "2K" });
     if (addToReferences) {
@@ -110,6 +119,6 @@ export async function cutoutSelection({ addToReferences = false } = {}) {
     setState({ error: `Cutout failed: ${err?.message ?? err}` });
     return false;
   } finally {
-    setState({ cutoutBusy: false });
+    setState({ cutoutBusy: false, agentActivity: null });
   }
 }

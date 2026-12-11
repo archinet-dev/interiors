@@ -1,17 +1,9 @@
 // main.js — wires the UI to state and actions, and renders.
 //
-// Responsibilities:
-//  1. Listen for the <camera-capture> `photo` event and adopt the photo (Pass 1).
-//  2. Subscribe to state and render the slices this page cares about.
-//  3. Toggle between the capture surface and the room view based on whether a photo exists.
-//  4. Wire the edit + retake buttons to actions.
-//  5. Swap the <img> inside document.startViewTransition() (reduced-motion fallback).
-//  6. Keep Blob-URL discipline: track the rendered Blob and revoke the prior object URL.
+// Pass 14: Adds responsive Architectural Workbench orchestration — header telemetry pill,
+// live AI scan beam + Agent Action HUD, on-canvas RGBA layer composite & 3D exploded layer stack,
+// desktop layering prompt, and docked Inspector tab navigation with View Transitions.
 
-// Side-effect imports: these modules register custom elements and wire DOM listeners
-// at import time. Pulling them in here makes main.js the single module entrypoint
-// (consolidated from index.html's separate <script> tags). main.js is a deferred
-// module, so it runs after the document is parsed — DOM queries inside them are safe.
 import "./components/camera-capture.js";
 import "./components/voice-indicator.js";
 import "./components/edit-history.js";
@@ -34,14 +26,21 @@ import { stopVoiceSession } from "./actions/voiceSession.js";
 import { undo, redo, clearHistory, applyRestoredSession } from "./actions/history.js";
 import { clearReferences } from "./actions/references.js";
 import { clearSelection, cutoutSelection } from "./actions/select.js";
-import { clearStudioOutputs } from "./actions/studio.js";
+import {
+  clearStudioOutputs,
+  dismissLayerPrompt,
+  runLayerDecomposition,
+  setCanvasViewMode,
+  setInspectorTab,
+  soloLayer,
+} from "./actions/studio.js";
 import { shareImage } from "./actions/exportImage.js";
 import { loadSession } from "./db/idb.js";
 import { attachZoomPan } from "./zoomPan.js";
 
-const SAMPLE_PROMPT = "Add a large leafy potted houseplant in the empty corner of the room, matching the existing lighting and perspective.";
+const SAMPLE_PROMPT =
+  "Add a large leafy potted houseplant in the empty corner of the room, matching the existing lighting and perspective.";
 
-// Suggestion chips (wireframe §K) — quick, concrete edits the agent would offer ("two ways in").
 const SUGGESTIONS = [
   { label: "Add plants", prompt: "Add a few large potted plants to bring greenery into the room, matching the existing lighting and perspective." },
   { label: "Warmer walls", prompt: "Repaint the walls in a warm, inviting tone that suits the room, keeping the geometry and lighting." },
@@ -49,7 +48,6 @@ const SUGGESTIONS = [
   { label: "Declutter", prompt: "Declutter the room — remove clutter and excess objects for a clean, tidy, well-staged look." },
 ];
 
-// Desktop "three directions" cards (wireframe §K3) — whole-room restyles, richer than the chips.
 const DIRECTIONS = [
   { title: "Warm minimal", desc: "Oak tones, fewer objects, soft light.", prompt: "Restyle this room in a warm minimal style — light oak/wood tones, fewer objects, soft natural light — keeping the existing layout and perspective." },
   { title: "Bold & green", desc: "Deep green sofa, lots of plants.", prompt: "Restyle this room boldly — a deep green sofa and lots of leafy plants — keeping the room's geometry and perspective." },
@@ -58,6 +56,9 @@ const DIRECTIONS = [
 
 // --- DOM references ---
 const capture = document.getElementById("capture");
+const heroStage = document.getElementById("hero-stage");
+const studioInspector = document.getElementById("studio-inspector");
+const headerModelPill = document.getElementById("header-model-pill");
 const topbar = document.getElementById("topbar");
 const imageView = document.getElementById("image-view");
 const voice = document.getElementById("voice");
@@ -70,6 +71,7 @@ const actions = document.getElementById("actions");
 const img = document.getElementById("room-image");
 const compareView = document.getElementById("compare-view");
 const compareButton = document.getElementById("compare-button");
+const compareLabel = compareButton.querySelector(".btn-label");
 const downloadButton = document.getElementById("download-button");
 const shareButton = document.getElementById("share-button");
 const proHint = document.getElementById("pro-hint");
@@ -84,7 +86,24 @@ const selectionCutout = document.getElementById("selection-cutout");
 const selectionPin = document.getElementById("selection-pin");
 const selectionClear = document.getElementById("selection-clear");
 
-// Build the suggestion chips once; each runs a concrete edit (disabled while one is in flight).
+// Pass 14 Workbench DOM references
+const stageModeGroup = document.getElementById("stage-mode-group");
+const stageModeBtns = [...stageModeGroup.querySelectorAll(".stage-mode-btn")];
+const canvasLayersWrap = document.getElementById("canvas-layers-wrap");
+const heroLayersCanvas = document.getElementById("hero-layers-canvas");
+const canvasExplodedWrap = document.getElementById("canvas-exploded-wrap");
+const explodedStack = document.getElementById("exploded-stack");
+const scanBeam = document.getElementById("scan-beam");
+const agentHud = document.getElementById("agent-hud");
+const agentHudText = document.getElementById("agent-hud-text");
+const layerPromptBanner = document.getElementById("layer-prompt-banner");
+const lpbAccept = document.getElementById("lpb-accept");
+const lpbDismiss = document.getElementById("lpb-dismiss");
+const inspectorTablist = document.getElementById("inspector-tablist");
+const inspectorTabs = [...inspectorTablist.querySelectorAll('[role="tab"]')];
+const inspectorPanels = [...studioInspector.querySelectorAll('[role="tabpanel"]')];
+const layersBadge = document.getElementById("itab-layers-badge");
+
 const chipButtons = SUGGESTIONS.map(({ label, prompt }) => {
   const btn = document.createElement("button");
   btn.type = "button";
@@ -95,7 +114,6 @@ const chipButtons = SUGGESTIONS.map(({ label, prompt }) => {
   return btn;
 });
 
-// Build the desktop direction cards once (title + description); each runs a whole-room restyle.
 const directionCards = DIRECTIONS.map(({ title, desc, prompt }) => {
   const btn = document.createElement("button");
   btn.type = "button";
@@ -112,35 +130,206 @@ const directionCards = DIRECTIONS.map(({ title, desc, prompt }) => {
   return btn;
 });
 
-// Pinch-zoom + pan on the active image (mobile gesture; double-click/drag on desktop). The
-// transform rides on the wrapper so the tap-to-select overlay (Pass 8) stays aligned.
-attachZoomPan(imageView, document.querySelector(".canvas-wrap"), img);
+const { reset: resetZoom } = attachZoomPan(imageView, document.getElementById("canvas-wrap"), img);
 
-// --- Blob-URL lifecycle tracking (every createObjectURL needs a matching revoke) ---
-let renderedBlob = null; // the Blob currently shown (compare by identity, NOT URL string)
-let renderedUrl = null; // its object URL, revoked when replaced
+// --- Blob-URL lifecycle tracking ---
+let renderedBlob = null;
+let renderedUrl = null;
+const explodedUrls = new Map();
+let lastExplodedBlobs = [];
+let lastHeroLayerBlobs = [];
+let lastHeroLayerVis = "";
+let lastHeroViewMode = "";
+let heroCompositeGen = 0;
 
 const prefersReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const wideQuery = matchMedia("(min-width: 960px)");
 
-// Render the parts of the DOM that depend on state.
+const EMPTY_IMG_SRC = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E";
+
+function withViewTransition(fn) {
+  if (document.startViewTransition && !prefersReducedMotion.matches) {
+    const vt = document.startViewTransition(fn);
+    vt.ready.catch(() => {});
+    vt.finished.catch(() => {});
+  } else {
+    fn();
+  }
+}
+
+async function redrawHeroLayerComposite(layers) {
+  const gen = ++heroCompositeGen;
+  const visible = layers.filter((l) => l.visible && l.blob);
+  if (!visible.length) {
+    const ctx = heroLayersCanvas.getContext("2d");
+    ctx.clearRect(0, 0, heroLayersCanvas.width, heroLayersCanvas.height);
+    return;
+  }
+  const bitmaps = await Promise.all(visible.map((l) => createImageBitmap(l.blob)));
+  try {
+    if (gen !== heroCompositeGen) return;
+    const w = bitmaps[0].width;
+    const h = bitmaps[0].height;
+    heroLayersCanvas.width = w;
+    heroLayersCanvas.height = h;
+    const ctx = heroLayersCanvas.getContext("2d");
+    ctx.clearRect(0, 0, w, h);
+    for (const bmp of bitmaps) ctx.drawImage(bmp, 0, 0, w, h);
+  } finally {
+    for (const bmp of bitmaps) bmp.close();
+  }
+}
+
+function clearExplodedStack() {
+  lastExplodedBlobs = [];
+  for (const u of explodedUrls.values()) URL.revokeObjectURL(u);
+  explodedUrls.clear();
+  explodedStack.replaceChildren();
+}
+
+function syncExplodedStack(layers) {
+  const blobsChanged =
+    layers.length !== lastExplodedBlobs.length ||
+    layers.some((l, i) => l.blob !== lastExplodedBlobs[i]);
+  if (blobsChanged) {
+    clearExplodedStack();
+    lastExplodedBlobs = layers.map((l) => l.blob);
+
+    layers.forEach((layer, idx) => {
+      if (!layer.blob) return;
+      const plane = document.createElement("button");
+      plane.type = "button";
+      plane.className = "exploded-plane";
+      plane.dataset.layerIdx = String(layer.index);
+      plane.style.setProperty("--layer-i", String(idx));
+      plane.setAttribute("aria-label", `Solo ${layer.label}`);
+      plane.title = `Click to solo: ${layer.label}`;
+      plane.addEventListener("click", () => soloLayer(layer.index));
+
+      const url = URL.createObjectURL(layer.blob);
+      explodedUrls.set(layer.index, url);
+      const im = document.createElement("img");
+      im.src = url;
+      im.alt = layer.label;
+
+      const tag = document.createElement("span");
+      tag.className = "exploded-tag";
+      tag.textContent = `${layer.index} · ${layer.label.split("(")[0].trim()}`;
+
+      plane.append(im, tag);
+      explodedStack.append(plane);
+    });
+  }
+  for (const plane of explodedStack.children) {
+    const idx = Number(plane.dataset.layerIdx);
+    const layer = layers.find((l) => l.index === idx);
+    plane.dataset.hiddenLayer = String(!layer?.visible);
+  }
+}
+
 function render(state) {
   const hasPhoto = Boolean(state.sourceImage);
-
-  // Toggle capture surface vs. room view. While comparing, show before/after instead of the image.
   const comparing = hasPhoto && state.comparing;
+  const hasLayers = state.studioLayers.length > 0;
+  const viewMode = hasLayers ? state.canvasViewMode : "photo";
+  const isWide = wideQuery.matches;
+
   capture.hidden = hasPhoto;
+  heroStage.hidden = !hasPhoto;
+  studioInspector.hidden = !hasPhoto;
   topbar.hidden = !hasPhoto;
   imageView.hidden = !hasPhoto || comparing;
   compareView.hidden = !comparing;
   voice.hidden = !hasPhoto;
-  directions.hidden = !hasPhoto; // CSS shows this on desktop, chips on mobile
+  directions.hidden = !hasPhoto;
   suggestions.hidden = !hasPhoto;
   references.hidden = !hasPhoto;
   historyStrip.hidden = !hasPhoto;
   actions.hidden = !hasPhoto;
 
-  // Tap-to-select bar (Pass 8/11): hint → locating → selected chip + transparent RGBA cutout buttons.
-  selectionBar.hidden = !hasPhoto || comparing;
+  // Header model telemetry pill
+  headerModelPill.hidden = !hasPhoto;
+  if (hasPhoto) {
+    const mName = state.editingModel === "fast" ? "Nano Banana 2.1" : "Nano Banana 3";
+    const tName = state.thinkingLevel[0].toUpperCase() + state.thinkingLevel.slice(1);
+    headerModelPill.textContent = `${mName} · ${tName}`;
+  }
+
+  // Canvas mode segmented toggle (Photo / Layers / 3D Stack)
+  if (imageView.dataset.viewMode !== viewMode && viewMode !== "photo") resetZoom();
+  imageView.dataset.viewMode = viewMode;
+  stageModeGroup.hidden = !hasLayers || comparing;
+  for (const btn of stageModeBtns) {
+    btn.setAttribute("aria-pressed", String(btn.dataset.canvasMode === viewMode));
+  }
+  canvasLayersWrap.hidden = viewMode !== "layers";
+  canvasExplodedWrap.hidden = viewMode !== "exploded";
+  img.style.visibility = viewMode === "photo" ? "visible" : "hidden";
+
+  // Blob-identity comparison for layer redraws & eager revocation on re-split or clear (Blob discipline)
+  const layerBlobsChanged =
+    state.studioLayers.length !== lastHeroLayerBlobs.length ||
+    state.studioLayers.some((l, i) => l.blob !== lastHeroLayerBlobs[i]);
+  if (layerBlobsChanged && explodedUrls.size) {
+    clearExplodedStack();
+  }
+  if (hasLayers && (viewMode === "layers" || viewMode === "exploded")) {
+    const visKey = state.studioLayers.map((l) => `${l.index}:${l.visible}`).join("|");
+    if (layerBlobsChanged || visKey !== lastHeroLayerVis || viewMode !== lastHeroViewMode) {
+      lastHeroLayerBlobs = state.studioLayers.map((l) => l.blob);
+      lastHeroLayerVis = visKey;
+      lastHeroViewMode = viewMode;
+      if (viewMode === "layers") {
+        redrawHeroLayerComposite(state.studioLayers).catch((e) => console.warn("[main] hero composite:", e));
+      } else {
+        syncExplodedStack(state.studioLayers);
+      }
+    }
+  } else if (!hasLayers && (lastExplodedBlobs.length || lastHeroLayerBlobs.length || heroLayersCanvas.width)) {
+    clearExplodedStack();
+    lastHeroLayerBlobs = [];
+    lastHeroLayerVis = "";
+    lastHeroViewMode = "";
+    heroLayersCanvas.width = 0;
+    heroLayersCanvas.height = 0;
+  }
+
+  // Live AI scan beam & Agent Action HUD choreography
+  const activeWork = Boolean(state.agentActivity || state.editingInFlight || state.studioBusy || state.cutoutBusy);
+  imageView.dataset.busy = String(activeWork);
+  scanBeam.hidden = !(state.editingInFlight || state.agentActivity?.action === "layers" || state.agentActivity?.action === "editing");
+  const hudText =
+    state.agentActivity
+      ? `${state.agentActivity.source === "voice" ? "Voice Agent · " : ""}${state.agentActivity.label}`
+      : state.editingInFlight ? "Redesigning room…"
+      : state.cutoutBusy ? "Extracting transparent cutout…"
+      : "";
+  agentHud.hidden = !hudText;
+  if (hudText) agentHudText.textContent = hudText;
+
+  // Desktop "Layer this room?" prompt banner (shown on wide screens when photo loaded & not yet layered)
+  layerPromptBanner.hidden = !hasPhoto || hasLayers || state.layerPromptDismissed || state.studioBusy;
+  lpbAccept.disabled = activeWork;
+
+  // Docked Inspector tabs (wide screens use tabs; narrow screens show Design flow directly)
+  layersBadge.hidden = !hasLayers;
+  if (hasLayers) layersBadge.textContent = String(state.studioLayers.length);
+  const activeItab = isWide ? state.inspectorTab : "design";
+  for (const tab of inspectorTabs) {
+    const active = tab.dataset.itab === activeItab;
+    tab.setAttribute("aria-selected", String(active));
+    tab.toggleAttribute("focusgroupstart", active);
+    tab.tabIndex = active ? 0 : -1;
+  }
+  for (const panel of inspectorPanels) {
+    const active = panel.dataset.ipanel === activeItab;
+    if (active) panel.removeAttribute("hidden");
+    else if (isWide) panel.setAttribute("hidden", "until-found");
+    else panel.hidden = true;
+  }
+
+  // Tap-to-select bar
+  selectionBar.hidden = !hasPhoto || comparing || viewMode !== "photo";
   const sel = state.selection;
   const selActive = sel?.status === "active";
   selectionBar.classList.toggle("active", selActive);
@@ -154,9 +343,9 @@ function render(state) {
   selectionPin.disabled = state.cutoutBusy || state.editingInFlight;
   selectionClear.hidden = !sel;
 
-  // Compare toggle + Thinking/Model hint (Pass 4/11).
+  // Compare toggle + Thinking/Model hint
   compareButton.setAttribute("aria-pressed", String(state.comparing));
-  compareButton.textContent = state.comparing ? "Exit compare" : "Compare";
+  if (compareLabel) compareLabel.textContent = state.comparing ? "Exit compare" : "Compare";
   if (hasPhoto && state.thinkingLevel === "high") {
     proHint.hidden = false;
     proHint.textContent =
@@ -170,42 +359,33 @@ function render(state) {
     proHint.hidden = true;
   }
 
-  // Edit button reflects editing status.
-  editButton.disabled = state.editingInFlight;
+  const busy = state.editingInFlight || state.studioBusy;
+  editButton.disabled = busy;
   editButton.textContent = state.editingInFlight ? "Editing…" : "Try a sample edit";
-  retakeButton.disabled = state.editingInFlight;
-  downloadButton.disabled = state.editingInFlight || state.exportBusy;
-  shareButton.disabled = state.editingInFlight || state.exportBusy;
+  retakeButton.disabled = busy;
+  downloadButton.disabled = busy || state.exportBusy;
+  shareButton.disabled = busy || state.exportBusy;
 
-  // Suggestion chips + direction cards are disabled while an edit is running.
-  for (const chip of chipButtons) chip.disabled = state.editingInFlight;
-  for (const card of directionCards) card.disabled = state.editingInFlight;
+  for (const chip of chipButtons) chip.disabled = busy;
+  for (const card of directionCards) card.disabled = busy;
 
-  // Undo/Redo enablement mirrors the history pointer.
-  undoButton.disabled = state.editingInFlight || state.historyIndex <= 0;
-  redoButton.disabled = state.editingInFlight || state.historyIndex >= state.history.length - 1;
+  undoButton.disabled = busy || state.historyIndex <= 0;
+  redoButton.disabled = busy || state.historyIndex >= state.history.length - 1;
 
-  // Errors are surfaced as a non-blocking toast (see js/toast.js), not inline.
-
-  // Draft preview badge (Pass 9): a fast Lite draft shows in place while the full render runs.
   const showingDraft = Boolean(state.editingInFlight && state.draftPreview);
   document.getElementById("draft-badge").hidden = !showingDraft;
 
-  // Image swap — only when the displayed Blob actually changed (identity compare). While a
-  // targeted edit renders, the Lite draft (if it has landed) previews in place of activeImage.
   const displayBlob = showingDraft ? state.draftPreview : state.activeImage;
   if (displayBlob && displayBlob !== renderedBlob) {
     swapImage(displayBlob);
   } else if (!state.activeImage && renderedUrl) {
-    // Photo cleared (retake) — release the rendered URL.
     URL.revokeObjectURL(renderedUrl);
     renderedUrl = null;
     renderedBlob = null;
-    img.removeAttribute("src");
+    img.src = EMPTY_IMG_SRC;
   }
 }
 
-// Swap the displayed image, animating via View Transitions unless reduced motion is requested.
 function swapImage(blob) {
   const nextUrl = URL.createObjectURL(blob);
   const prevUrl = renderedUrl;
@@ -213,14 +393,16 @@ function swapImage(blob) {
     img.src = nextUrl;
   };
   const finalize = () => {
-    if (prevUrl) URL.revokeObjectURL(prevUrl); // revoke the OLD url after the swap
+    if (prevUrl) URL.revokeObjectURL(prevUrl);
   };
 
   renderedBlob = blob;
   renderedUrl = nextUrl;
 
   if (document.startViewTransition && !prefersReducedMotion.matches) {
-    document.startViewTransition(apply).finished.finally(finalize);
+    const vt = document.startViewTransition(apply);
+    vt.ready.catch(() => {});
+    vt.finished.catch(() => {}).finally(finalize);
   } else {
     apply();
     requestAnimationFrame(finalize);
@@ -228,51 +410,70 @@ function swapImage(blob) {
 }
 
 // --- Wire up ---
-// New photo from the capture element → adopt it.
-capture.addEventListener("photo", (e) => setPhoto(e.detail.blob));
-// Edit the current photo.
+capture.addEventListener("photo", (e) => withViewTransition(() => setPhoto(e.detail.blob)));
 editButton.addEventListener("click", () => runEdit(SAMPLE_PROMPT));
-// Undo / Redo buttons.
 undoButton.addEventListener("click", () => undo());
 redoButton.addEventListener("click", () => redo());
-
-// Share the current design instantly (wireframe §L). Download opens the Export dialog with
-// shape/size options (Pass 7) — wired in js/export.js.
 shareButton.addEventListener("click", () => shareImage());
 
-// Clear the tap selection (✕ button; Esc handled in the keydown listener below).
 selectionClear.addEventListener("click", () => clearSelection({ announce: true }));
-// Pass 11: Transparent RGBA cutout of the tapped object (download or pin to Reference Tray).
 selectionCutout.addEventListener("click", () => cutoutSelection({ addToReferences: false }));
 selectionPin.addEventListener("click", () => cutoutSelection({ addToReferences: true }));
 
-// Compare toggle — animate the swap via a View Transition (reduced-motion falls back to instant).
+// Pass 14: Canvas mode switcher (Photo / Layers / 3D Stack)
+for (const btn of stageModeBtns) {
+  btn.addEventListener("click", () => withViewTransition(() => setCanvasViewMode(btn.dataset.canvasMode)));
+}
+
+// Pass 14: Desktop "Layer this room?" prompt buttons
+lpbAccept.addEventListener("click", () => runLayerDecomposition());
+lpbDismiss.addEventListener("click", () => dismissLayerPrompt());
+
+// Pass 14: Docked Inspector Tabs + keyboard navigation + beforematch sync
+for (const tab of inspectorTabs) {
+  tab.addEventListener("click", () => setInspectorTab(tab.dataset.itab));
+}
+inspectorTablist.addEventListener("keydown", (e) => {
+  const idx = inspectorTabs.indexOf(document.activeElement);
+  if (idx < 0) return;
+  let next = -1;
+  if (e.key === "ArrowRight") next = (idx + 1) % inspectorTabs.length;
+  else if (e.key === "ArrowLeft") next = (idx - 1 + inspectorTabs.length) % inspectorTabs.length;
+  else if (e.key === "Home") next = 0;
+  else if (e.key === "End") next = inspectorTabs.length - 1;
+  if (next >= 0) {
+    e.preventDefault();
+    const target = inspectorTabs[next];
+    setInspectorTab(target.dataset.itab);
+    target.focus();
+  }
+});
+for (const panel of inspectorPanels) {
+  panel.addEventListener("beforematch", () => {
+    if (panel.dataset.ipanel) setInspectorTab(panel.dataset.ipanel);
+  });
+}
+
 compareButton.addEventListener("click", () => {
-  const toggle = () => setState({ comparing: !getState().comparing });
-  if (document.startViewTransition && !prefersReducedMotion.matches) document.startViewTransition(toggle);
-  else toggle();
+  withViewTransition(() => setState({ comparing: !getState().comparing }));
 });
 
-// Retake: stop any voice session, clear the persisted session, and return to the capture surface.
 retakeButton.addEventListener("click", () => {
   stopVoiceSession();
   clearHistory();
-  clearReferences(); // a new room means new items
-  clearSelection(); // and no lingering outline
-  clearStudioOutputs(); // clear generated drawings/layers/3D for the previous room
-  setState({ sourceImage: null, activeImage: null, error: null, comparing: false });
+  clearReferences();
+  clearSelection();
+  clearStudioOutputs();
+  withViewTransition(() => setState({ sourceImage: null, activeImage: null, error: null, comparing: false }));
 });
 
-// Keyboard: Cmd/Ctrl+Z = undo, Shift+Cmd/Ctrl+Z = redo (only when a photo is loaded).
+wideQuery.addEventListener("change", () => render(getState()));
+
 addEventListener("keydown", (e) => {
-  // Don't hijack native undo/redo when the user is typing/editing in a form control.
-  // composedPath()[0] resolves the real target even across shadow DOM; fall back to e.target.
   const target = e.composedPath?.()[0] ?? e.target;
   const tag = target?.tagName;
   if (target?.isContentEditable || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
-  // Esc clears the tap selection (Pass 8) — but never while a modal dialog is open (the platform
-  // uses Esc to close it).
   if (e.key === "Escape" && getState().selection && !document.querySelector("dialog[open]")) {
     clearSelection({ announce: true });
     return;
@@ -288,7 +489,6 @@ addEventListener("keydown", (e) => {
 
 subscribe(render);
 
-// Restore a persisted session (if any), then initial paint.
 loadSession()
   .then((session) => {
     if (applyRestoredSession(session)) console.log("[main] restored session:", session.history.length, "entries");

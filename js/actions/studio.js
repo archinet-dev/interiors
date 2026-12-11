@@ -37,18 +37,44 @@ export function setStudioTab(tab) {
   setState({ studioTab: tab });
 }
 
+export function setInspectorTab(tab) {
+  setState({ inspectorTab: tab });
+}
+
+export function dismissLayerPrompt() {
+  setState({ layerPromptDismissed: true });
+}
+
+export function setCanvasViewMode(mode) {
+  const { studioLayers } = getState();
+  if ((mode === "layers" || mode === "exploded") && !studioLayers.length) return;
+  setState({ canvasViewMode: mode, comparing: false });
+}
+
 export function setStudioScaleMeters(meters) {
   const val = Math.max(1.8, Math.min(12.0, Number(meters) || 2.7));
   setState({ studioScaleMeters: val });
 }
 
+let studioJobGen = 0;
+
 export function clearStudioOutputs() {
-  setState({ studioDrawing: null, studioLayers: [], studio3d: null, studioStatus: "" });
+  studioJobGen++;
+  setState({
+    studioBusy: false,
+    studioDrawing: null,
+    studioLayers: [],
+    studio3d: null,
+    studioStatus: "",
+    canvasViewMode: "photo",
+    layerPromptDismissed: false,
+    agentActivity: null,
+  });
 }
 
 // --- Pass 12: Architectural Drawings (NB3 SVG_LAYERING + Gemini 4 Hydrogen specs) ---
 
-export async function runArchitecturalDrawing(kind = "floor-plan") {
+export async function runArchitecturalDrawing(kind = "floor-plan", { source = "ui" } = {}) {
   const { activeImage, studioBusy, editingInFlight, thinkingLevel, studioScaleMeters } = getState();
   if (studioBusy || editingInFlight) return false;
   if (!activeImage) {
@@ -56,9 +82,18 @@ export async function runArchitecturalDrawing(kind = "floor-plan") {
     return false;
   }
 
+  const jobGen = ++studioJobGen;
   setState({
     studioBusy: true,
+    studioTab: "drawings",
+    inspectorTab: "studio",
     studioStatus: "Generating layered vector drawing + architectural specifications…",
+    agentActivity: {
+      action: "drawing",
+      label: `Drafting ${kind.replace("-", " ")} (SVG + DXF)…`,
+      source,
+      ts: Date.now(),
+    },
     error: null,
   });
   try {
@@ -66,7 +101,7 @@ export async function runArchitecturalDrawing(kind = "floor-plan") {
       generateLayeredDrawing(activeImage, kind, { thinkingLevel, scaleMeters: studioScaleMeters }),
       generateArchitecturalNotes(activeImage, { scaleMeters: studioScaleMeters }).catch(() => null),
     ]);
-    if (getState().activeImage !== activeImage) return false; // room changed while generating
+    if (jobGen !== studioJobGen || getState().activeImage !== activeImage) return false; // room changed while generating
     setState({
       studioDrawing: { ...drawing, specs, ts: Date.now() },
       studioStatus: `${drawing.label} ready — export as SVG, AutoCAD DXF, PNG, or Print Sheet.`,
@@ -74,11 +109,12 @@ export async function runArchitecturalDrawing(kind = "floor-plan") {
     trackEvent("studio_drawing_generated", { kind, has_svg: Boolean(drawing.svgText) });
     return true;
   } catch (err) {
+    if (jobGen !== studioJobGen) return false;
     console.error("[studio] drawing failed:", err);
     setState({ error: `Drawing generation failed: ${err?.message ?? err}`, studioStatus: "" });
     return false;
   } finally {
-    setState({ studioBusy: false });
+    if (jobGen === studioJobGen) setState({ studioBusy: false, agentActivity: null });
   }
 }
 
@@ -276,7 +312,7 @@ export function printArchitecturalSheet() {
 
 // --- Pass 12: Scene Layer Decomposition (3-6 Registered RGBA PNG Layers) ---
 
-export async function runLayerDecomposition() {
+export async function runLayerDecomposition({ source = "ui" } = {}) {
   const { activeImage, studioBusy, editingInFlight, thinkingLevel } = getState();
   if (studioBusy || editingInFlight) return false;
   if (!activeImage) {
@@ -284,26 +320,39 @@ export async function runLayerDecomposition() {
     return false;
   }
 
+  const jobGen = ++studioJobGen;
   setState({
     studioBusy: true,
+    studioTab: "layers",
+    inspectorTab: "layers",
+    layerPromptDismissed: true,
     studioStatus: "Decomposing room into registered RGBA layers (this can take 30–90s)…",
+    agentActivity: {
+      action: "layers",
+      label: "Splitting room into 4 RGBA layers…",
+      source,
+      ts: Date.now(),
+    },
     error: null,
   });
   try {
     const layers = await decomposeRoomLayers(activeImage, { thinkingLevel });
-    if (getState().activeImage !== activeImage) return false;
+    if (jobGen !== studioJobGen || getState().activeImage !== activeImage) return false;
     setState({
       studioLayers: layers,
-      studioStatus: `Split into ${layers.length} full-canvas layers — toggle visibility or download PNGs.`,
+      canvasViewMode: "layers",
+      comparing: false,
+      studioStatus: `Split into ${layers.length} full-canvas RGBA layers — toggle, solo, inspect in 3D stack, or export.`,
     });
     trackEvent("studio_layers_decomposed", { layer_count: layers.length });
     return true;
   } catch (err) {
+    if (jobGen !== studioJobGen) return false;
     console.error("[studio] layer decomposition failed:", err);
     setState({ error: `Layer split failed: ${err?.message ?? err}`, studioStatus: "" });
     return false;
   } finally {
-    setState({ studioBusy: false });
+    if (jobGen === studioJobGen) setState({ studioBusy: false, agentActivity: null });
   }
 }
 
@@ -314,11 +363,59 @@ export function toggleLayerVisibility(index) {
   setState({ studioLayers: layers });
 }
 
+// Solo a single layer (or restore all layers if that layer is already the only visible one).
+export function soloLayer(index) {
+  const cur = getState().studioLayers;
+  const visibleCount = cur.filter((l) => l.visible).length;
+  const alreadySolo = visibleCount === 1 && cur.find((l) => l.index === index)?.visible;
+  const layers = cur.map((l) => ({
+    ...l,
+    visible: alreadySolo ? true : l.index === index,
+  }));
+  setState({ studioLayers: layers });
+}
+
 export function downloadLayerPng(index) {
   const layer = getState().studioLayers.find((l) => l.index === index);
   if (!layer?.blob) return;
   const slug = layer.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   triggerDownload(layer.blob, `layer-${index}-${slug}.png`);
+}
+
+// Export all RGBA layers individually plus a JSON layer-stack manifest (Photoshop / Figma / Blender).
+export function exportLayeredPack() {
+  const layers = getState().studioLayers;
+  if (!layers.length) {
+    setState({ error: "Split the room into layers first before exporting a layered pack." });
+    return;
+  }
+  const manifest = {
+    generator: "Space Makeover Visualizer (Gemini Nano Banana 3)",
+    createdAt: new Date().toISOString(),
+    zOrder: "bottom-to-top",
+    layers: layers.map((l) => {
+      const slug = l.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      return {
+        index: l.index,
+        name: l.label,
+        filename: `layer-${l.index}-${slug}.png`,
+        visible: l.visible,
+        blendMode: "normal",
+        alpha: l.index === 0 ? "opaque-shell" : "transparent-rgba",
+      };
+    }),
+  };
+  const files = [
+    [new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" }), "layers-manifest.json"],
+    ...layers.map((l) => {
+      const slug = l.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      return [l.blob, `layer-${l.index}-${slug}.png`];
+    }),
+  ];
+  files.forEach(([blob, name], idx) => {
+    setTimeout(() => triggerDownload(blob, name), idx * 220);
+  });
+  trackEvent("studio_layers_exported", { format: "layered_pack", count: layers.length });
 }
 
 export async function downloadCompositedLayers() {
@@ -345,7 +442,7 @@ export async function downloadCompositedLayers() {
 
 // --- Pass 13: Promptable Dense 3D Perception (Metric Depth + 3D Normals) & Blender/CAD Export ---
 
-export async function run3dPerception(glassMode = "first-surface") {
+export async function run3dPerception(glassMode = "first-surface", { source = "ui" } = {}) {
   const { activeImage, studioBusy, editingInFlight, thinkingLevel } = getState();
   if (studioBusy || editingInFlight) return false;
   if (!activeImage) {
@@ -353,9 +450,18 @@ export async function run3dPerception(glassMode = "first-surface") {
     return false;
   }
 
+  const jobGen = ++studioJobGen;
   setState({
     studioBusy: true,
+    studioTab: "3d",
+    inspectorTab: "studio",
     studioStatus: "Generating pixel-aligned Metric Depth + Camera-Space 3D Surface Normals…",
+    agentActivity: {
+      action: "3d",
+      label: "Computing 3D Metric Depth & Normals…",
+      source,
+      ts: Date.now(),
+    },
     error: null,
   });
   try {
@@ -364,7 +470,7 @@ export async function run3dPerception(glassMode = "first-surface") {
       generatePerceptionMap(activeImage, "depth", { glassMode, thinkingLevel: level, imageSize: "2K" }),
       generatePerceptionMap(activeImage, "normals", { glassMode, thinkingLevel: level, imageSize: "2K" }),
     ]);
-    if (getState().activeImage !== activeImage) return false;
+    if (jobGen !== studioJobGen || getState().activeImage !== activeImage) return false;
     setState({
       studio3d: { depthBlob, normalsBlob, albedoBlob: activeImage, glassMode, ts: Date.now() },
       studioStatus: "3D G-buffer ready — inspect in 3D or export OBJ / GLB / PLY / Blender script.",
@@ -372,11 +478,12 @@ export async function run3dPerception(glassMode = "first-surface") {
     trackEvent("studio_3d_generated", { glass_mode: glassMode });
     return true;
   } catch (err) {
+    if (jobGen !== studioJobGen) return false;
     console.error("[studio] 3D perception failed:", err);
     setState({ error: `3D perception failed: ${err?.message ?? err}`, studioStatus: "" });
     return false;
   } finally {
-    setState({ studioBusy: false });
+    if (jobGen === studioJobGen) setState({ studioBusy: false, agentActivity: null });
   }
 }
 

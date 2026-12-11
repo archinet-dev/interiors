@@ -10,7 +10,8 @@ import { Modality, Type } from "@google/genai";
 import { ai } from "../apiClient.js"; // shared SDK instance — apiClient is the one chokepoint (H1)
 import { getState, setState } from "../state.js";
 import { runEdit } from "./editImage.js";
-import { selectByQuery } from "./select.js";
+import { selectByQuery, cutoutSelection } from "./select.js";
+import { runArchitecturalDrawing, runLayerDecomposition, run3dPerception } from "./studio.js";
 import { startMicCapture, PcmPlayer } from "../audio/audioIO.js";
 import { trackEvent } from "../analytics.js";
 
@@ -27,7 +28,13 @@ The user may also attach reference photos of specific items — furniture, decor
 
 The user can also TAP an object in the photo to select it; a "(System note: …selected: X)" message tells you when they do. While that selection stands, the words "this", "that", "it", or "here" mean the selected object — NEVER ask what "this" refers to; just call editImage with a concrete prompt for that object (e.g. selected sofa + "turn this green" → editImage prompt "turn the sofa green"). The app scopes the edit to the selected object automatically. Independently, when no tap selection exists but the user's request clearly targets ONE object or surface ("make the sofa green", "just this wall"), pass the tool's optional "target" argument with a short name for it — the app will locate it precisely, outline it for the user, and scope the edit to it. Leave "target" out for whole-room changes.
 
-After an edit completes you will receive the updated photo; describe what changed in ONE short spoken sentence. Keep all spoken replies brief and natural.`;
+After an edit completes you will receive the updated photo; describe what changed in ONE short spoken sentence. Keep all spoken replies brief and natural.
+
+You also control the Architecture & 3D Studio tools powered by Nano Banana 3:
+- Call decomposeLayers when the user asks to split/layer the room into separate RGBA layers (walls/shell vs furniture/decor).
+- Call generateDrawing when the user asks for an architectural drawing (floor plan, interior elevation, reflected ceiling/lighting plan, or axonometric cutaway) for SVG/AutoCAD/Revit export.
+- Call generate3dModel when the user asks for a 3D model, metric depth map, surface normals, relighting, or Blender/Revit/AutoCAD 3D export.
+- Call extractCutout when the user asks to extract/isolate a piece of furniture onto a transparent PNG background (optionally pinning it to Your items).`;
 
 const editImageTool = {
   name: "editImage",
@@ -48,6 +55,66 @@ const editImageTool = {
     required: ["prompt"],
   },
 };
+
+const decomposeLayersTool = {
+  name: "decomposeLayers",
+  description:
+    "Split the current room photo into 4 registered full-canvas RGBA PNG layers (inpainted architectural shell + isolated furniture, casegoods, and lighting/decor) and display them in the live layer stack.",
+  parameters: { type: Type.OBJECT, properties: {} },
+};
+
+const generateDrawingTool = {
+  name: "generateDrawing",
+  description:
+    "Generate an editable layered vector architectural drawing (SVG + AutoCAD/Revit DXF) from the current room photo.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      kind: {
+        type: Type.STRING,
+        description: "Drawing type: 'floor-plan', 'elevation', 'rcp' (reflected ceiling/lighting plan), or 'axonometric'.",
+      },
+    },
+    required: ["kind"],
+  },
+};
+
+const generate3dModelTool = {
+  name: "generate3dModel",
+  description:
+    "Generate pixel-aligned Metric Depth and Camera-Space 3D Surface Normals for interactive 3D relighting, 3D orbit, and Blender/Revit/AutoCAD export (.glb, .obj, .ply, .py).",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      glassMode: {
+        type: Type.STRING,
+        description: "Optional. 'first-surface' (solid architectural glass/mirrors, default) or 'through-glass'.",
+      },
+    },
+  },
+};
+
+const extractCutoutTool = {
+  name: "extractCutout",
+  description:
+    "Extract a single object from the room onto a transparent RGBA PNG and pin it to the user's reference tray.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      target: {
+        type: Type.STRING,
+        description: "Short name of the object to extract (e.g. 'the grey sofa', 'the floor lamp').",
+      },
+      addToReferences: {
+        type: Type.BOOLEAN,
+        description: "True to pin into Your items (default true), false to download directly.",
+      },
+    },
+    required: ["target"],
+  },
+};
+
+const LIVE_TOOLS = [editImageTool, decomposeLayersTool, generateDrawingTool, generate3dModelTool, extractCutoutTool];
 
 let session = null;
 let mic = null;
@@ -90,7 +157,7 @@ export async function startVoiceSession() {
         // Pass 11: Gemini 4 Live Proactive Video lets the agent speak unprompted when the user
         // pans the live camera across new features during a walk-around room scan.
         proactivity: { proactiveVideo: true },
-        tools: [{ functionDeclarations: [editImageTool] }],
+        tools: [{ functionDeclarations: LIVE_TOOLS }],
       },
       callbacks: {
         onopen: () => console.log("[voice] session open"),
@@ -413,16 +480,99 @@ async function settleSelection(maxMs = 6000) {
 // up. Every call — including ones queued mid-edit — gets a sendToolResponse so no id is dropped.
 async function drainToolCalls() {
   if (handlingTool) return; // a drain is already running; it will consume what we just pushed
+  const target = session;
+  if (!target) return;
   handlingTool = true;
   if (getState().voiceActive) setState({ voiceStatus: "thinking" });
+  const isStale = () => target !== session;
+  const reply = (fc, response) => {
+    if (!isStale()) target.sendToolResponse({ functionResponses: [{ id: fc.id, name: fc.name, response }] });
+  };
   try {
     while (pendingToolCalls.length) {
+      if (isStale()) return;
       const fc = pendingToolCalls.shift();
+      if (fc.name === "decomposeLayers") {
+        appendTranscript("tool", "decomposeLayers()");
+        if (getState().studioBusy || getState().editingInFlight) {
+          reply(fc, { result: "error", error: "studio or edit already in progress — retry in a moment" });
+          continue;
+        }
+        const ok = await runLayerDecomposition({ source: "voice" });
+        if (isStale()) return;
+        reply(
+          fc,
+          ok ? { result: "success", layers: getState().studioLayers.map((l) => l.label) } : { result: "error" }
+        );
+        continue;
+      }
+
+      if (fc.name === "generateDrawing") {
+        const kind = ["floor-plan", "elevation", "rcp", "axonometric"].includes(fc.args?.kind)
+          ? fc.args.kind
+          : "floor-plan";
+        appendTranscript("tool", `generateDrawing("${kind}")`);
+        if (getState().studioBusy || getState().editingInFlight || !getState().activeImage) {
+          reply(fc, { result: "error", error: "cannot start drawing right now" });
+          continue;
+        }
+        const studioDlg = document.getElementById("studio-dialog");
+        if (studioDlg && !studioDlg.open) {
+          try { studioDlg.showModal(); } catch {}
+        }
+        const ok = await runArchitecturalDrawing(kind, { source: "voice" });
+        if (isStale()) return;
+        reply(fc, ok ? { result: "success", kind } : { result: "error" });
+        continue;
+      }
+
+      if (fc.name === "generate3dModel") {
+        const glassMode = fc.args?.glassMode === "through-glass" ? "through-glass" : "first-surface";
+        appendTranscript("tool", `generate3dModel("${glassMode}")`);
+        if (getState().studioBusy || getState().editingInFlight || !getState().activeImage) {
+          reply(fc, { result: "error", error: "cannot start 3D generation right now" });
+          continue;
+        }
+        const studioDlg = document.getElementById("studio-dialog");
+        if (studioDlg && !studioDlg.open) {
+          try { studioDlg.showModal(); } catch {}
+        }
+        const ok = await run3dPerception(glassMode, { source: "voice" });
+        if (isStale()) return;
+        reply(fc, ok ? { result: "success", glassMode } : { result: "error" });
+        continue;
+      }
+
+      if (fc.name === "extractCutout") {
+        const targetWords = (fc.args?.target || "").trim();
+        const addToReferences = fc.args?.addToReferences !== false;
+        appendTranscript("tool", `extractCutout("${targetWords}")`);
+        let selection = await settleSelection();
+        if (isStale()) return;
+        if (selection?.status === "locating") {
+          reply(fc, { result: "error", error: "the user is still selecting an object — retry in a moment" });
+          continue;
+        }
+        if (targetWords) {
+          const curLabel = (selection?.label || "").toLowerCase();
+          const matchesCur = selection?.status === "active" && curLabel.includes(targetWords.toLowerCase());
+          if (!matchesCur) {
+            selection = await selectByQuery(targetWords);
+            if (isStale()) return;
+          }
+        }
+        if (!selection || selection.status !== "active") {
+          reply(fc, { result: "error", error: `could not locate "${targetWords}"` });
+          continue;
+        }
+        const ok = await cutoutSelection({ addToReferences, source: "voice" });
+        if (isStale()) return;
+        reply(fc, ok ? { result: "success", label: selection.label } : { result: "error" });
+        continue;
+      }
+
       if (fc.name !== "editImage") {
-        // Unknown tool: still answer the call so its id isn't left without a response.
-        session?.sendToolResponse({
-          functionResponses: [{ id: fc.id, name: fc.name, response: { result: "error", error: "unknown tool" } }],
-        });
+        reply(fc, { result: "error", error: "unknown tool" });
         continue;
       }
       const prompt = fc.args?.prompt || "";
@@ -431,48 +581,41 @@ async function drainToolCalls() {
       // Pass 8: a user's explicit tap selection always wins over the agent's wording — including
       // one still resolving: wait for an in-flight tap lookup to settle rather than cancel it.
       let selection = await settleSelection();
+      if (isStale()) return;
       if (selection?.status === "locating") {
-        // Still resolving after the bounded wait (hung lookup). Never stomp the user's tap —
-        // report busy instead of falling through to a query/unscoped edit.
-        session?.sendToolResponse({
-          functionResponses: [{
-            id: fc.id,
-            name: fc.name,
-            response: { result: "error", error: "the user is still selecting an object — nothing was changed; retry in a moment" },
-          }],
+        reply(fc, {
+          result: "error",
+          error: "the user is still selecting an object — nothing was changed; retry in a moment",
         });
         continue;
       }
       if (targetWords && selection?.status !== "active") {
         selection = await selectByQuery(targetWords);
-        // The agent promised a single-object change. If we can't find that object, DON'T fall
-        // back to silently repainting the whole room — report the miss so the agent can react.
+        if (isStale()) return;
         if (!selection) {
-          session?.sendToolResponse({
-            functionResponses: [{
-              id: fc.id,
-              name: fc.name,
-              response: { result: "error", error: `could not locate "${targetWords}" in the photo — nothing was changed. Ask the user to tap the object, or retry without a target for a whole-room edit.` },
-            }],
+          reply(fc, {
+            result: "error",
+            error: `could not locate "${targetWords}" in the photo — nothing was changed. Ask the user to tap the object, or retry without a target for a whole-room edit.`,
           });
           continue;
         }
       }
-      const ok = await runEdit(prompt);
-      session?.sendToolResponse({
-        functionResponses: [
-          { id: fc.id, name: fc.name, response: ok ? { result: "success", applied: prompt } : { result: "error" } },
-        ],
-      });
+      const ok = await runEdit(prompt, { source: "voice" });
+      if (isStale()) return;
+      reply(fc, ok ? { result: "success", applied: prompt } : { result: "error" });
       // After a successful edit, send the updated image back so the agent can describe it (spec).
       if (ok) {
         const { activeImage } = getState();
-        if (activeImage) await sendImageContext(session, activeImage, "Here is the updated room after that edit.");
+        if (activeImage && !isStale()) {
+          await sendImageContext(target, activeImage, "Here is the updated room after that edit.");
+        }
       }
     }
   } finally {
-    handlingTool = false;
-    if (getState().voiceActive) setState({ voiceStatus: "listening" });
+    if (!isStale()) {
+      handlingTool = false;
+      if (getState().voiceActive) setState({ voiceStatus: "listening" });
+    }
   }
 }
 

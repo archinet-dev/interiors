@@ -61,7 +61,11 @@ export function attachZoomPan(container, target, img = target) {
     center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   };
 
+  const isInactive = () =>
+    Boolean(container.dataset.viewMode && container.dataset.viewMode !== "photo");
+
   container.addEventListener("pointerdown", (e) => {
+    if (isInactive() || e.target?.closest?.("button")) return;
     // Track the pointer first; capture is best-effort (it throws if the pointer isn't "active").
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { container.setPointerCapture(e.pointerId); } catch {}
@@ -130,11 +134,13 @@ export function attachZoomPan(container, target, img = target) {
   container.addEventListener("pointercancel", end);
 
   // Double-tap / double-click toggles zoom (centered).
-  container.addEventListener("dblclick", () => {
+  container.addEventListener("dblclick", (e) => {
+    if (isInactive() || e.target?.closest?.("button")) return;
     if (scale > 1) reset();
     else { scale = 2.5; tx = 0; ty = 0; clampPan(); apply(); }
   });
 
   // Reset zoom whenever a new image loads (each edit swaps img.src).
   img.addEventListener("load", reset);
+  return { reset };
 }

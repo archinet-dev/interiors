@@ -19,14 +19,15 @@ const img = document.getElementById("room-image");
 const svg = document.getElementById("selection-overlay");
 const SVGNS = "http://www.w3.org/2000/svg";
 
-// --- keep the SVG glued to the VISIBLE image content (object-fit: cover crops) ---
+// --- keep the SVG glued to the VISIBLE image content (supports both object-fit: cover and contain) ---
 function placeOverlay() {
   const ew = img.offsetWidth;
   const eh = img.offsetHeight;
   const nw = img.naturalWidth;
   const nh = img.naturalHeight;
   if (!ew || !eh || !nw || !nh) return;
-  const s = Math.max(ew / nw, eh / nh); // cover scale
+  const fit = getComputedStyle(img).objectFit;
+  const s = fit === "contain" ? Math.min(ew / nw, eh / nh) : Math.max(ew / nw, eh / nh);
   const w = nw * s;
   const h = nh * s;
   svg.style.width = `${w}px`;
@@ -36,14 +37,17 @@ function placeOverlay() {
 }
 new ResizeObserver(placeOverlay).observe(img);
 img.addEventListener("load", placeOverlay);
+matchMedia("(min-width: 960px)").addEventListener("change", () => requestAnimationFrame(placeOverlay));
 
 // --- render the outline from state ---
 let shape = null; // current SVG path element
 
 function render(state) {
   const sel = state.selection;
-  svg.classList.toggle("locating", sel?.status === "locating");
-  if (!sel || sel.status !== "active") {
+  const inPhoto = state.canvasViewMode === "photo" || state.studioLayers.length === 0;
+  svg.hidden = !inPhoto;
+  svg.classList.toggle("locating", inPhoto && sel?.status === "locating");
+  if (!inPhoto || !sel || sel.status !== "active") {
     if (shape) { shape.remove(); shape = null; }
     return;
   }
@@ -72,7 +76,13 @@ render(getState());
 let down = null; // { x, y, t, id }
 let pendingTap = 0; // timer deferring a tap past the double-click window (zoom gesture)
 
+const inPhotoMode = () => {
+  const s = getState();
+  return s.studioLayers.length === 0 || s.canvasViewMode === "photo";
+};
+
 surface.addEventListener("pointerdown", (e) => {
+  if (!inPhotoMode() || e.target?.closest?.("button")) { down = null; return; }
   // A second press inside the double-click window means this is a zoom gesture, not a tap —
   // cancel the deferred selection so no vision call fires.
   if (pendingTap) { clearTimeout(pendingTap); pendingTap = 0; }
@@ -83,9 +93,11 @@ surface.addEventListener("pointerup", (e) => {
   const d = down;
   down = null;
   if (!d || e.pointerId !== d.id) return;
+  if (!inPhotoMode()) return;
   if (Date.now() - d.t > 500) return; // long press / slow drag
   if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) return; // drag or pan
-  if (getState().editingInFlight) return; // don't retarget mid-edit
+  const st = getState();
+  if (st.editingInFlight || st.studioBusy) return; // don't retarget mid-edit or studio job
 
   // Normalize against the overlay's on-screen rect — it IS the visible picture (content box),
   // and getBoundingClientRect reflects any zoom/pan transform.
@@ -100,13 +112,15 @@ surface.addEventListener("pointerup", (e) => {
   const tapImageSrc = img.src;
   pendingTap = setTimeout(() => {
     pendingTap = 0;
-    if (getState().editingInFlight || img.src !== tapImageSrc) return;
+    const now = getState();
+    if (!inPhotoMode() || now.editingInFlight || now.studioBusy || img.src !== tapImageSrc) return;
     selectAtPoint(y, x);
   }, 280);
 });
 
 // Double-click is the zoom-toggle gesture — never a selection: cancel any deferred tap and clear.
 surface.addEventListener("dblclick", () => {
+  if (!inPhotoMode()) return;
   if (pendingTap) { clearTimeout(pendingTap); pendingTap = 0; }
   clearSelection({ announce: true });
 });

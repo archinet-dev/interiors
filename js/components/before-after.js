@@ -10,11 +10,12 @@ const sheet = new CSSStyleSheet();
 sheet.replaceSync(`
   :host { display: block; }
   .wrap {
-    position: relative; width: 100%; overflow: hidden; touch-action: none;
+    position: relative; width: 100%; height: var(--ba-height, auto); max-height: var(--ba-max-height, none);
+    overflow: hidden; touch-action: none;
     border: 1px solid var(--line, #d4d4cf); border-radius: var(--radius-card, 14px);
-    background: #000; aspect-ratio: 1408 / 768;
+    background: var(--frame, #000); aspect-ratio: 1408 / 768;
   }
-  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; }
+  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: var(--ba-fit, cover); display: block; user-select: none; -webkit-user-drag: none; }
   /* The edited image is the base; the ORIGINAL sits on top, clipped to the left of the divider —
      so left of the handle reads as "Before" (original) and right reads as "After" (edited). */
   .before { clip-path: inset(0 calc(100% - var(--split, 50%)) 0 0); }
