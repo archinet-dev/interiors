@@ -7,7 +7,7 @@
 //    cache-first with runtime caching, so after one online visit the app loads offline too.
 //  - Network is still required for inference (edits/voice) — only the navigation shell works offline.
 
-const CACHE = "smv-shell-v15"; // bump to invalidate older shell caches when files/CDN change
+const CACHE = "smv-shell-v16"; // bump to invalidate older shell caches when files/CDN change
 
 const SHELL = [
   "/",
@@ -80,7 +80,29 @@ self.addEventListener("fetch", (event) => {
   const isCdn = CDN_HOSTS.has(url.hostname);
   if (!sameOrigin && !isCdn) return; // other cross-origin: let the browser handle it
 
-  // Cache-first with runtime caching; offline navigation falls back to the cached shell.
+  // Network-first for same-origin app shell (HTML/JS/CSS/manifest) so online users always receive
+  // fresh deploys immediately while offline visits fall back to the cached shell.
+  const isAppShell = sameOrigin && (request.mode === "navigate" || !url.pathname.startsWith("/assets/"));
+  if (isAppShell) {
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          if (res.ok && res.type === "basic") {
+            const copy = res.clone();
+            event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)));
+          }
+          return res;
+        })
+        .catch(() =>
+          caches.match(request).then((cached) =>
+            cached || (request.mode === "navigate" ? caches.match("/index.html") : Response.error())
+          )
+        )
+    );
+    return;
+  }
+
+  // Cache-first for static image assets and pinned CDN modules.
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;
@@ -88,13 +110,11 @@ self.addEventListener("fetch", (event) => {
         .then((res) => {
           if (res.ok && (res.type === "basic" || res.type === "cors")) {
             const copy = res.clone();
-            // Keep the SW alive until the cache write finishes — otherwise the worker
-            // can terminate mid-write (fire-and-forget) and the runtime cache entry is lost.
             event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)));
           }
           return res;
         })
-        .catch(() => (request.mode === "navigate" ? caches.match("/index.html") : Response.error()));
+        .catch(() => Response.error());
     })
   );
 });

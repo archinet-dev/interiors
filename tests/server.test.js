@@ -45,6 +45,12 @@ describe("Pass 15: Gemini proxy optimization & binary media offload", () => {
     expect(parts[1].thoughtSignature).toBeUndefined();
     expect(parts[1].inlineData.data).toBe(tinyPngB64);
     expect(parts[2].text).toBe("Done.");
+
+    // Even when mediaStore is null (stale client without x-smv-optimize), thoughtSignature is still stripped.
+    const noOffload = optimizeGeminiResponse(raw, null);
+    expect(noOffload.strippedSigBytes).toBe(fakeThoughtSig.length);
+    expect(noOffload.offloadedCount).toBe(0);
+    expect(JSON.parse(noOffload.json).candidates[0].content.parts[1].inlineData.data).toBe(tinyPngB64);
   });
 
   test("offloads oversized inlineData parts into MediaStore as raw binary with __SMV_MEDIA__ sentinel", () => {

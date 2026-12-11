@@ -320,13 +320,16 @@ const server = Bun.serve({
         });
       }
 
-      const wantOptimize = req.headers.get("x-smv-optimize") === "1" && ct.includes("application/json");
-      if (wantOptimize) {
+      if (ct.includes("application/json")) {
+        const wantOffload = req.headers.get("x-smv-optimize") === "1";
         const rawText = new TextDecoder().decode(buf);
-        const opt = optimizeGeminiResponse(rawText, mediaStore);
+        // Always strip unused thoughtSignature & thought:true image blobs (even for stale cached
+        // clients without x-smv-optimize) so multi-layer responses never bloat to 80-110 MB;
+        // additionally offload large binary blobs to /api/media/:id when the client opts in.
+        const opt = optimizeGeminiResponse(rawText, wantOffload ? mediaStore : null);
         const outBytes = Buffer.byteLength(opt.json, "utf8");
         console.log(
-          `[proxy] reqId=${reqId} ${req.method} ${upstreamPath} -> ${upstream.status} req=${fmtKB(reqBytes)} raw=${fmtKB(buf.byteLength)} out=${fmtKB(outBytes)} strippedSig=${fmtKB(opt.strippedSigBytes)} offloaded=${opt.offloadedCount}(${fmtKB(opt.offloadedBytes)}) ${elapsedMs}ms`
+          `[proxy] reqId=${reqId} ${req.method} ${upstreamPath} -> ${upstream.status} req=${fmtKB(reqBytes)} raw=${fmtKB(buf.byteLength)} out=${fmtKB(outBytes)} strippedSig=${fmtKB(opt.strippedSigBytes)} offloaded=${opt.offloadedCount}(${fmtKB(opt.offloadedBytes)}) opt=${wantOffload ? 1 : 0} ${elapsedMs}ms`
         );
         return new Response(opt.json, {
           status: upstream.status,
@@ -360,7 +363,14 @@ const server = Bun.serve({
     const rel = filePath.slice(ROOT.length) || "/";
     if (BLOCKED.test(rel)) return new Response("Not found", { status: 404 });
     const file = Bun.file(filePath);
-    if (await file.exists()) return new Response(file);
+    if (await file.exists()) {
+      const headers = {};
+      // Ensure browsers and service workers always check for fresh deploys on shell files.
+      if (rel === "/sw.js" || /\.(html|js|css|webmanifest)$/i.test(rel)) {
+        headers["cache-control"] = "no-cache, must-revalidate";
+      }
+      return new Response(file, { headers });
+    }
     return new Response(`Not found: ${path}`, {
       status: 404,
       headers: { "content-type": "text/plain;charset=utf-8" },
